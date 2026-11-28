@@ -327,6 +327,7 @@
   box-shadow: 0 6px 0 #C48D1E, 0 10px 20px rgba(196, 141, 30, 0.25);
   cursor: pointer;
 }
+.chg-game-root a.cta { text-decoration: none; }
 .chg-game-root .cta.wide { width: 100%; margin-top: 16px; }
 .chg-game-root .cta:disabled { cursor: wait; opacity: 0.72; }
 .chg-game-root .hint {
@@ -789,70 +790,124 @@
   margin: 0;
 }
 
-.chg-game-root .win-head {
+/* Result screen: plain colors, one column, no stage scaling. */
+.chg-game-root .result {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  background: var(--cream);
+}
+.chg-game-root .result-inner {
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--cream);
+}
+.chg-game-root .result .header { background: var(--cream); padding: 12px 16px 10px; gap: 10px; }
+.chg-game-root .result .wordmark { height: 30px; }
+.chg-game-root .result .badge { display: none; }
+.chg-game-root .result-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chg-game-root .result-game {
+  margin: 0;
+  text-align: center;
+  font-family: "Baloo 2", sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+.chg-game-root .result-hero {
+  border-radius: 28px;
+  padding: 10px 16px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 2px;
+  text-align: center;
+  border: 2px solid var(--espresso);
+  animation: result-rise 360ms ease-out both;
 }
-.chg-game-root .win-mascot {
-  height: 228px;
+.chg-game-root .result-hero.is-win { background: var(--sunflower); }
+.chg-game-root .result-hero.is-lose { background: #FFFFFF; }
+.chg-game-root .result-mascot {
+  height: clamp(110px, 21dvh, 180px);
   width: auto;
-  filter: drop-shadow(0 8px 12px rgba(42, 26, 20, 0.12));
+  max-width: 100%;
+  object-fit: contain;
+  animation: result-pop 520ms cubic-bezier(0.2, 1.3, 0.4, 1) 80ms both;
 }
-.chg-game-root .win-badge {
-  margin-top: -6px;
-  background: var(--sunflower);
-  color: var(--espresso);
-  font-family: "Baloo 2", sans-serif;
-  font-size: 24px;
-  line-height: 1.15;
-  padding: 7px 20px 5px;
+.chg-game-root .result-chip {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 14px;
   border-radius: 999px;
-  box-shadow: 0 4px 0 #C48D1E;
-  text-align: center;
-  max-width: 92%;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
-.chg-game-root .compare {
+.chg-game-root .is-win .result-chip { background: var(--espresso); color: var(--cream); }
+.chg-game-root .is-lose .result-chip { background: var(--clay); color: var(--espresso); }
+.chg-game-root .result-title {
+  margin: 8px 0 0;
+  font-family: "Baloo 2", sans-serif;
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--espresso);
+}
+.chg-game-root .result-lead {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--espresso);
+}
+.chg-game-root .result-vs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-top: 16px;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  animation: result-rise 360ms ease-out 90ms both;
 }
-.chg-game-root .compare-card {
-  background: #fff;
-  border-radius: 18px;
-  padding: 14px 16px 12px;
-  border: 1.5px solid rgba(42, 26, 20, 0.08);
+.chg-game-root .score-card {
+  background: #FFFFFF;
+  border: 2px solid rgba(42, 26, 20, 0.14);
+  border-radius: 20px;
+  padding: 12px 8px 10px;
   text-align: center;
+  min-width: 0;
 }
-.chg-game-root .compare-card.winner {
-  background: #FFF6DF;
-  border-color: var(--sunflower);
-  box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.28);
-}
+.chg-game-root .score-card.is-lead { background: #FFF6DF; border-color: var(--sunflower); box-shadow: 0 4px 0 #C48D1E; }
+.chg-game-root .score-card.is-ahead { border-color: var(--espresso); }
 .chg-game-root .who {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
 .chg-game-root .pts {
   font-family: "Baloo 2", sans-serif;
-  font-size: 32px;
-  line-height: 1.1;
-  margin-top: 2px;
-}
-.chg-game-root .winner-flag {
-  display: inline-block;
-  margin-top: 4px;
-  font-size: 12px;
   font-weight: 800;
-  background: var(--sunflower);
+  font-size: 30px;
+  line-height: 1.1;
   color: var(--espresso);
-  border-radius: 999px;
-  padding: 2px 8px;
 }
 .chg-game-root .aisle-mini {
   font-size: 12.5px;
@@ -860,36 +915,48 @@
   font-weight: 600;
   margin-top: 2px;
 }
-.chg-game-root .reward {
-  margin-top: 14px;
-  background: #fff;
-  border-radius: 18px;
-  padding: 14px 18px;
-  border: 1.5px solid rgba(78, 106, 72, 0.22);
+.chg-game-root .vs-chip {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--espresso);
+  color: var(--cream);
+  font-family: "Baloo 2", sans-serif;
+  font-weight: 800;
+  font-size: 13px;
+}
+.chg-game-root .result-prize {
+  background: #FFFFFF;
+  border: 2px solid var(--espresso);
+  border-radius: 20px;
+  padding: 10px 12px;
   display: flex;
-  gap: 14px;
+  gap: 12px;
   align-items: center;
-  box-shadow: 0 6px 16px rgba(42, 26, 20, 0.05);
+  animation: result-rise 360ms ease-out 160ms both;
 }
 .chg-game-root .reward-icon {
-  width: 54px;
-  height: 54px;
-  border-radius: 14px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
   background: var(--aisle-soft);
   display: grid;
   place-items: center;
   flex: 0 0 auto;
 }
 .chg-game-root .reward-kicker {
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--aisle-deep);
 }
 .chg-game-root .reward-title {
   font-family: "Baloo 2", sans-serif;
-  font-size: 22px;
+  font-weight: 700;
+  font-size: 20px;
   line-height: 1.15;
   margin-top: 1px;
 }
@@ -900,40 +967,30 @@
   margin-top: 2px;
   line-height: 1.35;
 }
-.chg-game-root .secondary-row {
-  margin-top: 12px;
+.chg-game-root .result-actions {
+  flex: 0 0 auto;
+  padding: 10px 20px calc(14px + env(safe-area-inset-bottom, 0px));
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--cream);
+  border-top: 1px solid rgba(42, 26, 20, 0.08);
 }
-.chg-game-root .link-btn {
-  background: transparent;
-  border: none;
-  color: var(--espresso);
-  font-weight: 700;
-  font-size: 15px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  font-family: inherit;
-  min-height: 44px;
-  padding: 0 4px;
-}
-.chg-game-root .chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 12px;
+.chg-game-root .result-actions .cta.wide { margin-top: 0; font-size: 21px; }
+.chg-game-root .btn-again {
+  min-height: 52px;
   border-radius: 999px;
-  background: #E8F1F4;
-  color: #2A4450;
-  font-size: 12.5px;
-  font-weight: 700;
-  border: 1px solid #9BB7C2;
+  border: 2px solid var(--espresso);
+  background: transparent;
+  color: var(--espresso);
+  font-family: "Baloo 2", sans-serif;
+  font-weight: 800;
+  font-size: 18px;
   cursor: pointer;
-  font-family: inherit;
 }
+.chg-game-root .btn-again:active { transform: scale(0.98); }
+@keyframes result-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes result-pop { from { opacity: 0; transform: scale(0.82); } to { opacity: 1; transform: none; } }
 .chg-game-root .alert {
   margin: 8px 0 0;
   text-align: center;
@@ -955,7 +1012,11 @@
   .chg-game-root .pickup-float,
   .chg-game-root .ring,
   .chg-game-root .ctrl,
-  .chg-game-root .play-call {
+  .chg-game-root .play-call,
+  .chg-game-root .result-hero,
+  .chg-game-root .result-mascot,
+  .chg-game-root .result-vs,
+  .chg-game-root .result-prize {
     transition: none;
     animation: none;
   }

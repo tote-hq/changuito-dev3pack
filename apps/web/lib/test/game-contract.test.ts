@@ -5,7 +5,8 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { GAME_ASSETS } from '../game/assets.ts';
-import { gameCopy } from '../game/copy.ts';
+import { gameCopy, LAUNCHER_LABEL, SHOP_URL } from '../game/copy.ts';
+import { GAME_TITLE } from '../game/title.ts';
 import { PRIZE_HARD_CAP_ARS, PRIZE_LIST_MAX_ARS } from '../game/constants.ts';
 import { isLegalPrize, prizeFor, prizeListProblems, PRIZES, type Prize } from '../game/prizes.ts';
 import { gamePersistEnabled } from '../game/persist.ts';
@@ -52,13 +53,32 @@ describe('prizes', () => {
   });
 });
 
+describe('title and result screen', () => {
+  it('keeps the visible title in one constant and no 60 segundos in the visible words', () => {
+    assert.equal(gameCopy.title, GAME_TITLE);
+    const visible = [GAME_TITLE, LAUNCHER_LABEL, ...Object.values(gameCopy).filter((v) => typeof v === 'string')].join(' ');
+    assert.doesNotMatch(visible, /60 segundos|60 s\b/i);
+    const layout = readFileSync(join(root, 'app/game/layout.tsx'), 'utf8');
+    assert.match(layout, /title: GAME_TITLE/);
+  });
+
+  it('has a plain Ir a comprar call to action and no replay button', () => {
+    assert.equal(gameCopy.goShop, 'Ir a comprar');
+    assert.equal(gameCopy.another, 'Jugar otra vez');
+    assert.match(SHOP_URL, /^https:\/\/sol\.changuito\.me\//);
+    assert.equal('watchRival' in gameCopy, false);
+    assert.equal('replayNote' in gameCopy, false);
+    const runner = readFileSync(join(root, 'components/game/Runner.tsx'), 'utf8');
+    assert.match(runner, /event: 'go-shop'/);
+  });
+});
+
 describe('shopper words and art slots', () => {
   it('uses voseo and keeps the banned pose and the banned words out of the minute', () => {
-    assert.equal(gameCopy.play, 'Jugá ahora (60 s)');
+    assert.equal(gameCopy.play, 'Jugá ahora');
     assert.match(gameCopy.crashNote, /chocás/);
     assert.match(gameCopy.crashNote, /volvés/);
     assert.equal(gameCopy.badge, 'Vos vs. Don Changuito');
-    assert.equal(gameCopy.startPurchase, 'Empezá tu compra en Changuito');
     assert.doesNotMatch(`${gameCopy.lead} ${gameCopy.crashNote} ${gameCopy.pick}`, /puedes|tienes|tú/);
     const files = [
       ...textFiles(join(root, 'lib/game')),
@@ -70,7 +90,8 @@ describe('shopper words and art slots', () => {
     ];
     const banned = /\u2014|\u2013|\bByte Arena\b|\bAI\b|\bIA\b|mascota-exito/i;
     for (const file of files) {
-      assert.doesNotMatch(readFileSync(file, 'utf8'), banned, file);
+      // The chosen title says IA on purpose. Everything else stays free of it.
+      assert.doesNotMatch(readFileSync(file, 'utf8').split(GAME_TITLE).join(''), banned, file);
     }
   });
 
@@ -136,7 +157,9 @@ describe('framing and the contract', () => {
         playUrl: string;
       };
     };
-    assert.equal(doc.name, 'Los 60 segundos del Changuito');
+    assert.equal(doc.name, GAME_TITLE);
+    assert.equal(text.split('\n')[0], `# ${GAME_TITLE}`);
+    assert.equal(readFileSync(join(root, 'public/BYTE_GAME.md'), 'utf8'), text);
     assert.equal(doc.api.baseUrl, 'https://sol.changuito.me');
     assert.equal(doc.api.start.method, 'POST');
     assert.equal(doc.api.start.path, '/api/game/start');

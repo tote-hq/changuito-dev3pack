@@ -7,6 +7,8 @@
  *
  * `verified` is true only after the server replayed the tape.
  * A prize ask is a separate event so the shop can prefill a sentence.
+ * `go-shop` is the result screen's Ir a comprar button: close the game and
+ * continue to the cart step.
  */
 
 export const GAME_MESSAGE_TYPE = 'changuito:game';
@@ -26,7 +28,7 @@ export interface GamePrizeMessage {
 
 export interface GameParentMessage {
   type: typeof GAME_MESSAGE_TYPE;
-  event: 'ready' | 'finished' | 'crashed' | 'ask' | 'close';
+  event: 'ready' | 'finished' | 'crashed' | 'ask' | 'close' | 'go-shop';
   verified: boolean;
   gameId: string;
   seed: string;
