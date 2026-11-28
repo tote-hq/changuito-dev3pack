@@ -6,7 +6,9 @@ export { callMcpTool };
 import type { Session } from '../mcp/session';
 import { DEFAULT_LANG, inLang, type Lang } from '../lang.ts';
 import type { ChatImage } from '../chat-image.ts';
-import { chatDualCheckoutDemoEnabled, chatDualCompareEnabled, getRetailerSearch } from '../config.ts';
+import { chatDualCheckoutDemoEnabled, chainFlags, chatDualCompareEnabled, getRetailerSearch } from '../config.ts';
+import { cartChangeBlocked, lockedCartMessage, selectedChain, type CustodyStatus } from '../custody.ts';
+import { reissueRefundedCart, statusForCart } from '../custody-db.ts';
 import type { Product } from '@changuito/mcp/types';
 
 import type { UiEvent } from '../protocol';
@@ -157,6 +159,24 @@ function skuIdsOf(input: unknown): string[] {
   return items.flatMap((item) => (typeof item?.sku_id === 'string' && item.sku_id ? [item.sku_id] : []));
 }
 
+async function custodyRefusal(
+  use: Anthropic.ToolUseBlockParam,
+  session: Session,
+  lang: Lang,
+): Promise<Anthropic.ToolResultBlockParam | undefined> {
+  if (use.name !== 'add_to_cart' && use.name !== 'update_cart_item') return undefined;
+  if (session.state.getOrder() !== 'coto') return undefined;
+  const cartId = session.state.snapshot().carts.coto;
+  if (!cartId) return undefined;
+  try {
+    const status = await statusForCart(cartId);
+    if (!cartChangeBlocked(status)) return undefined;
+    return toolError(use.id, lockedCartMessage(lang));
+  } catch {
+    return undefined;
+  }
+}
+
 function toolError(id: string, message: string): Anthropic.ToolResultBlockParam {
   return { type: 'tool_result', tool_use_id: id, content: message, is_error: true };
 }
@@ -248,21 +268,48 @@ export async function runTurn(
   if (!turn.cache.cart && (cotoLines > 0 || snap.carts.dia)) {
     emit({ t: 'status', stage: 'thinking', hop: 0 });
   }
-  const synced = await syncRailCart({
-    cache: turn.cache,
-    cotoLines,
-    diaCartId: snap.carts.dia,
-    viewCart: async () => {
-      const call = await callMcpTool(session.client, { id: 'rail-view', name: 'view_cart', input: {} });
-      return { ok: call.block.is_error !== true, structured: call.structured };
-    },
-  });
+  let reissued = false;
+  try {
+    reissued = (await reissueRefundedCart(session.state)) !== null;
+  } catch {
+    reissued = false;
+  }
+  let synced: 'ready' | 'unknown' | 'skip';
+  if (reissued) {
+    const call = await callMcpTool(session.client, { id: 'rail-view', name: 'view_cart', input: {} });
+    if (call.block.is_error !== true) {
+      rememberStructured(turn.cache, call.structured);
+      turn.cache.drawn = undefined;
+      autoRenderCart(turn.cache, emit);
+    }
+    synced = turn.cache.cart ? 'ready' : 'unknown';
+  } else {
+    synced = await syncRailCart({
+      cache: turn.cache,
+      cotoLines,
+      diaCartId: snap.carts.dia,
+      viewCart: async () => {
+        const call = await callMcpTool(session.client, { id: 'rail-view', name: 'view_cart', input: {} });
+        return { ok: call.block.is_error !== true, structured: call.structured };
+      },
+    });
+  }
   const cartUnknown = synced === 'unknown';
 
   // Before early-ask and before the model. An off-topic message is not a
   // basket, so it must not become the postal-code question and it must not
   // open a tool. Ambiguous grocery talk falls through; see topic-guard.ts.
   const search = await getRetailerSearch();
+  const chain = selectedChain(await chainFlags().catch(() => ({ solana: false, stellar: false })), null);
+  const liveCartId = turn.cache.cart?.retailer === 'coto' ? turn.cache.cart.cartId : session.state.snapshot().carts.coto;
+  let custodyStatus: CustodyStatus | null = null;
+  if (chain === 'solana' && liveCartId) {
+    try {
+      custodyStatus = await statusForCart(liveCartId);
+    } catch {
+      custodyStatus = null;
+    }
+  }
   const sessionBanner = (unknown: boolean) => {
     const location = session.state.getLocation();
     const cart = turn.cache.cart;
@@ -283,6 +330,7 @@ export async function runTurn(
         dualCheckout: turn.cache.dualCheckout,
         lines: cart?.lines,
         totalCentavos: cart?.total.centavos,
+        ...(chain === 'solana' ? { solana: true, custodyStatus } : {}),
       }),
     });
   };
@@ -452,7 +500,8 @@ export async function runTurn(
       const postalCode = session.state.getLocation()?.postalCode;
 
       let result: Anthropic.ToolResultBlockParam;
-      const refused = refusedCartCall(use, {
+      const held = await custodyRefusal(use, session, lang);
+      const refused = held ?? refusedCartCall(use, {
         dual,
         order,
         userText,

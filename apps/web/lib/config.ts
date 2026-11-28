@@ -133,6 +133,12 @@ export async function getRetailerSearch(): Promise<RetailerSearchConfig> {
   return retailerSearch(await getConfig());
 }
 
+/** Seeded solana on, stellar off. A missing row reads as off. */
+export async function chainFlags(): Promise<{ solana: boolean; stellar: boolean }> {
+  const values = await getConfig();
+  return { solana: flagOn(values, 'solana_enabled'), stellar: flagOn(values, 'stellar_enabled') };
+}
+
 /** Test-only. A null cache makes the next read hit the table (or read as off). */
 export function __setConfigForTests(values: Record<string, unknown> | null, now = Date.now()): void {
   cached = values === null ? null : { at: now, values };

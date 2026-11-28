@@ -57,6 +57,23 @@ export function CotoRealModal({
   // pending: header only. open: the locked order's question. fresh: a new checkout.
   // closed: resume-only, and the order is no longer open.
   const [resume, setResume] = useState<'pending' | 'open' | 'fresh' | 'closed'>('pending');
+  const [chain, setChain] = useState<'unknown' | 'solana' | 'stellar' | null>('unknown');
+
+  useEffect(() => {
+    let stop = false;
+    void fetch('/api/custody/view', { credentials: 'same-origin', cache: 'no-store' })
+      .then((res) => res.json())
+      .then((body: { chain?: unknown }) => {
+        if (stop) return;
+        setChain(body.chain === 'solana' || body.chain === 'stellar' ? body.chain : null);
+      })
+      .catch(() => {
+        if (!stop) setChain(null);
+      });
+    return () => {
+      stop = true;
+    };
+  }, []);
 
   useEffect(() => {
     const missed = resumeOnly ? 'closed' : 'fresh';
@@ -157,6 +174,41 @@ export function CotoRealModal({
       setError(copy.failed);
     } finally {
       if (mine === quoteEpoch.current) setBusy(false);
+    }
+  }
+
+  async function payHeld() {
+    if (!wallet.address) {
+      setError(copy.signIn);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetchAs({ address: wallet.address, sign: wallet.accessToken }, '/api/custody/pay', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          cartId: cart.cartId,
+          fulfillment,
+          street,
+          number,
+          city: canonicalCity(city),
+          complement,
+          postal,
+        }),
+      });
+      const body = (await res.json()) as { error?: string; note?: string | null; orderId?: string };
+      if (!res.ok) {
+        setError(body.error ?? copy.failed);
+        return;
+      }
+      if (body.orderId) setOrderId(body.orderId);
+      setNote(body.note ?? copy.working);
+    } catch {
+      setError(copy.failed);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -273,6 +325,19 @@ export function CotoRealModal({
           autoComplete="postal-code"
           inputMode="text"
         />
+        {chain === 'solana' ? (
+          <button
+            type="button"
+            className="btn btn-pay"
+            data-testid="coto-real-pay"
+            style={{ minHeight: 44, minWidth: 44 }}
+            disabled={busy || !city.trim() || !postal.trim() || (fulfillment === 'home' && (!street.trim() || !number.trim()))}
+            onClick={() => void payHeld()}
+          >
+            {lang === 'en' ? 'Pay' : 'Pagar'}
+          </button>
+        ) : chain === 'unknown' ? null : (
+        <>
         <button
           type="button"
           className="btn"
@@ -322,6 +387,8 @@ export function CotoRealModal({
         >
           {quote ? copy.lockCta(quote.amountDisplay) : copy.lockCta('')}
         </button>
+        </>
+        )}
           </>
         ) : null}
         {resume === 'closed' ? (

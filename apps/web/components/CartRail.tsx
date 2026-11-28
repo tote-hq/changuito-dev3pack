@@ -8,6 +8,7 @@ import { INTL_LOCALE, type Lang } from '../lib/lang.ts';
 import { RETAILER_NAMES } from '../lib/retailers.ts';
 import { uiCopy } from '../lib/ui-copy.ts';
 import { useLang } from './LangProvider';
+import { CustodyStatusLine, custodyPayHeld, useCustodyView } from './CustodyStatus';
 import { FundingLink } from './FundingLink';
 import { useShop } from './ShopProvider';
 
@@ -151,6 +152,9 @@ function RailLines({
 }) {
   const lang = useLang();
   const copy = uiCopy(lang).rail;
+  const coto = cart.retailer === 'coto';
+  const custody = useCustodyView(coto ? cart : null);
+  const payHeld = coto && gate === 'pay' && custodyPayHeld(custody, true);
   const payable = cart.lines.some((l) => l.available && l.quantity > 0) && cart.total.centavos > 0;
   const unavailable = cart.lines.filter((l) => !l.available).length;
   return (
@@ -193,11 +197,13 @@ function RailLines({
             className="btn btn-pay rail-cart-pay"
             data-testid="rail-coto-pay"
             style={{ minHeight: 44, minWidth: 44 }}
+            disabled={payHeld}
             onClick={onPay}
           >
             {uiCopy(lang).cart.payCta}
           </button>
         ) : null}
+        {coto ? <CustodyStatusLine cart={cart} view={custody} live /> : null}
         <FundingLink centavos={cart.total.centavos} />
       </footer>
     </>

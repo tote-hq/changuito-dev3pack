@@ -84,7 +84,7 @@ describe('/api/profile', () => {
   it('503 reassures the shopper (ES and EN) and logs only the missing setting', async () => {
     delete env.PROFILE_ENC_KEY;
     const { PROFILE_UNAVAILABLE } = await import('../profile-copy.ts');
-    const es = await put(buyer, { email: 'shopper@example.com', password: PASSWORD, dni: '30123456' });
+    const es = await put(`${buyer}; chg_lang=es`, { email: 'shopper@example.com', password: PASSWORD, dni: '30123456' });
     assert.equal(es.status, 503);
     assert.equal((await es.json()).error, PROFILE_UNAVAILABLE.es);
     assert.match(PROFILE_UNAVAILABLE.es, /siguen guardados/);
@@ -101,7 +101,7 @@ describe('/api/profile', () => {
   it('a cookie for another wallet gets the session-mismatch answer, in the shopper’s language', async () => {
     const { SESSION_MISMATCH_MESSAGE } = await import('../session-match.ts');
     const { WALLET_HEADER } = await import('../wallet-header.ts');
-    const es = await get(buyer, { [WALLET_HEADER]: OTHER });
+    const es = await get(`${buyer}; chg_lang=es`, { [WALLET_HEADER]: OTHER });
     assert.equal(es.status, 409);
     const body = await es.json();
     assert.equal(body.error, 'session_mismatch');

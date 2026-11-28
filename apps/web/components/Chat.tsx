@@ -212,8 +212,40 @@ function ChatCore({
   const copy = uiCopy(lang).chat;
   // `lang` rides along so the agent answers in the language the footer is set
   // to. Nothing else about the request changes with it.
-  const { state, send, retry, stop, loginRequired, clearLoginRequired, resume, reset, currentSessionId, addCard } =
+  const wallet = useWallet();
+  const { state, send, retry, stop, loginRequired, clearLoginRequired, resume, reset, currentSessionId, currentSnapshot, rememberSnapshot, reissueCart, addCard } =
     useChat({ isAuthenticated, address, sign, network, lang });
+  const [locking, setLocking] = useState(false);
+
+  async function lockCustody() {
+    const sessionId = currentSessionId();
+    const buyer = wallet.solanaAddress;
+    const signTx = wallet.signSolanaTransaction;
+    if (!sessionId || !buyer || !signTx) return;
+    setLocking(true);
+    try {
+      const prepared = await fetch('/api/custody/lock', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ sessionId, snapshot: currentSnapshot(), buyer }),
+      });
+      const built = (await prepared.json().catch(() => null)) as { transaction?: string } | null;
+      if (!prepared.ok || typeof built?.transaction !== 'string') return;
+      const signed = await signTx(built.transaction);
+      const submitted = await fetch('/api/custody/submit', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ sessionId, snapshot: currentSnapshot(), buyer, transaction: signed }),
+      });
+      const done = (await submitted.json().catch(() => null)) as { snapshot?: ReturnType<typeof currentSnapshot> } | null;
+      if (submitted.ok && done?.snapshot) rememberSnapshot(done.snapshot);
+    } finally {
+      setLocking(false);
+    }
+  }
+
   const [draft, setDraft] = useState('');
   const [switchAsk, setSwitchAsk] = useState<{ from: Chain; to: Chain } | null>(null);
   /** A card click waiting for the shopper to confirm a chain switch. */
@@ -771,7 +803,9 @@ function ChatCore({
               );
             case 'cart': {
               const newestCoto = b.cart.retailer === 'coto' && index === newestCotoCart(state.blocks);
-              const liveBasket = newestCoto && shop?.cart?.retailer === 'coto' ? shop.cart : b.cart;
+              const shopCart = shop?.cart?.retailer === 'coto' && shop.cart.cartId === b.cart.cartId ? shop.cart : null;
+              const liveBasket = newestCoto && shopCart ? shopCart : b.cart;
+              const custodyLive = Boolean(newestCoto && shopCart && !readOnly);
               const gate =
                 b.cart.retailer === 'coto'
                   ? cotoPayGate({
@@ -789,6 +823,10 @@ function ChatCore({
                   cart={liveBasket}
                   handoffUrl={b.handoffUrl}
                   cotoGate={gate}
+                  custodyLive={custodyLive}
+                  locking={locking}
+                  onLock={custodyLive ? () => void lockCustody() : undefined}
+                  onRefunded={custodyLive ? () => void reissueCart() : undefined}
                   // No longer gated on a wallet. The frame-checkout flow asks
                   // for an importe and a code, and the shopper pays the súper
                   // themselves — there is nothing here to sign, so requiring a

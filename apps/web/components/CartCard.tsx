@@ -6,6 +6,7 @@ import type { CotoPayGateName } from '../lib/checkout/coto-pay-gate.ts';
 import { RETAILER_NAMES } from '../lib/retailers.ts';
 
 import { uiCopy } from '../lib/ui-copy.ts';
+import { CustodyLockButton, CustodyStatusLine, custodyPayHeld, useCustodyView } from './CustodyStatus';
 import { FundingLink } from './FundingLink';
 import { useLang } from './LangProvider';
 
@@ -21,12 +22,21 @@ export function CartCard({
   handoffUrl,
   onPay,
   cotoGate,
+  custodyLive,
+  onLock,
+  locking,
+  onRefunded,
 }: {
   cart: Cart;
   handoffUrl?: string;
   onPay?: (cart: Cart) => void;
   /** Set on a Coto basket. `pay` is the button; every other name is the phrase. */
   cotoGate?: CotoPayGateName;
+  /** The card is the live basket, so Lock and a refund can reissue. */
+  custodyLive?: boolean;
+  onLock?: () => void;
+  locking?: boolean;
+  onRefunded?: () => void;
 }) {
   const lang = useLang();
   const copy = uiCopy(lang).cart;
@@ -34,6 +44,8 @@ export function CartCard({
   const unavailable = cart.lines.filter((l) => !l.available);
   const store = RETAILER_NAMES[cart.retailer] ?? cart.retailer;
   const coto = cart.retailer === 'coto';
+  const custody = useCustodyView(coto ? cart : null);
+  const payHeld = coto && cotoGate === 'pay' && custodyPayHeld(custody, true);
   const title = coto ? copy.cotoTitle : cart.retailer === 'dia' ? copy.diaTitle : copy.title;
   return (
     <section className="cart" aria-label={copy.aria} data-testid={coto ? 'cart-coto' : 'cart-card'}>
@@ -75,6 +87,7 @@ export function CartCard({
             {gates[cotoGate]}
           </p>
         ) : null}
+        {coto ? <CustodyStatusLine cart={cart} view={custody} live={custodyLive} onRefunded={onRefunded} /> : null}
         <div className="cart-actions">
           {onPay && !coto ? (
             <button type="button" className="btn btn-pay" onClick={() => onPay(cart)}>
@@ -87,10 +100,20 @@ export function CartCard({
               className="btn btn-pay"
               data-testid="cart-coto-pay"
               style={{ minHeight: 44, minWidth: 44 }}
+              disabled={payHeld}
               onClick={() => onPay(cart)}
             >
               {copy.payCta}
             </button>
+          ) : null}
+          {coto ? (
+            <CustodyLockButton
+              view={custody}
+              live={custodyLive}
+              orderable={cotoGate === 'pay'}
+              onLock={onLock}
+              locking={locking}
+            />
           ) : null}
           {handoffUrl ? (
             <a className="btn btn-ghost" href={handoffUrl} target="_blank" rel="noopener noreferrer">

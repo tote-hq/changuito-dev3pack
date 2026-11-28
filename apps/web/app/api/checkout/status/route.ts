@@ -32,6 +32,9 @@ import { refundReason } from '../../../../lib/checkout/failure.ts';
 import { checkoutAlert, resolverFailureCode, resolverLogLine } from '../../../../lib/checkout/resolver-alert.ts';
 import { readJob } from '../../../../lib/checkout/sandbox.ts';
 import { checkoutStore, type CheckoutRecord } from '../../../../lib/checkout/store.ts';
+import { hexToBytes } from '../../../../lib/custody.ts';
+import { sendClose } from '../../../../lib/custody-chain.ts';
+import { markClosed, rowForCart } from '../../../../lib/custody-db.ts';
 import type { StatusResponse } from '../../../../lib/checkout/types.ts';
 import { readSessionUser, sessionMismatchResponse } from '../../../../lib/session-match.ts';
 import { canonicalReceipt } from '../../../../lib/order.ts';
@@ -212,6 +215,56 @@ export async function GET(req: Request): Promise<Response> {
       // A sandbox we cannot reach is not yet a failed job; keep polling. The
       // deadline path below still refunds once the escrow expires.
       console.error('[checkout/status] sandbox', err);
+    }
+  }
+
+  // Solana custody closes from this job, not from the Stellar escrow and not
+  // from the funding-link deadline. A vault that is still Locked stays Locked
+  // until this outcome, or until the 15-minute sweep while the row is locked.
+  if (rec.settlement === 'solana') {
+    if (!finished || closing.has(orderId) || !rec.cartId) {
+      noteAlert(rec);
+      await store.set(rec);
+      return reply(rec, 'shopping', note, prompt);
+    }
+    if (cotoRealRecord(rec)) {
+      try {
+        await adminStore().notifyOnce(
+          finished === 'settle' ? 'placed' : 'failed',
+          rec.orderId,
+          finished === 'settle' ? 'El pedido quedó hecho.' : 'El pedido no se completó.',
+        );
+      } catch (err) {
+        console.error('[checkout/status] notify', err instanceof Error ? err.name : 'insert');
+      }
+    }
+    closing.add(orderId);
+    try {
+      const orderBytes = hexToBytes(orderId);
+      const row = await rowForCart(rec.cartId);
+      if (!orderBytes || !row?.buyer) throw new Error('vault');
+      const kind = finished === 'settle' ? 'settle' : 'refund';
+      const closed = await sendClose({ kind, orderId: orderBytes, buyer: row.buyer });
+      const outcome = kind === 'settle' ? 'settled' : 'refunded';
+      if (closed.sent) {
+        await markClosed(rec.cartId, 'paying', outcome, closed.signature);
+        rec.closeSig = closed.signature;
+      } else if (closed.vaultStatus === outcome) {
+        await markClosed(rec.cartId, 'paying', outcome, '');
+      } else {
+        throw new Error(closed.reason);
+      }
+      rec.outcome = outcome;
+      await store.set(rec);
+      return reply(rec, rec.outcome === 'settled' ? 'done' : 'refunded');
+    } catch (err) {
+      rec.closeFailures = (rec.closeFailures ?? 0) + 1;
+      console.error('[checkout/status] custody', err instanceof Error ? err.name : 'close');
+      noteAlert(rec);
+      await store.set(rec);
+      return reply(rec, 'shopping');
+    } finally {
+      closing.delete(orderId);
     }
   }
 

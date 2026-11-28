@@ -61,17 +61,21 @@ export async function startCotoRealCheckout(rec: CheckoutRecord, openSig: string
   const city = rec.city?.trim() || rec.resolvedAddress?.city?.trim() || '';
   if (!city) return Response.json({ error: MISSING_CITY_COPY }, { status: 400 });
   if (!rec.jobId) {
-    let order = await readEscrow(rec.orderId);
-    for (let i = 0; !order && i < 4; i++) {
-      await new Promise((r) => setTimeout(r, 1500));
-      order = await readEscrow(rec.orderId);
-    }
-    if (!order) return Response.json({ error: 'Todavía no vemos el pago en la red.' }, { status: 409 });
-    if (order.buyer !== rec.buyer) return Response.json({ error: 'El pago no es de esta billetera.' }, { status: 403 });
-    if (order.status !== 'open') return Response.json({ error: 'Ese pedido ya está cerrado.' }, { status: 409 });
-    if (order.amount < BigInt(rec.amount)) return Response.json({ error: 'El monto bloqueado no alcanza.' }, { status: 409 });
-    if (order.basketHash !== rec.basketHash) {
-      return Response.json({ error: 'El changuito bloqueado no es el cotizado.' }, { status: 409 });
+    // Solana already checked the vault when the row became locked. The amount
+    // and the basket hash on the record are the ones stored then.
+    if (rec.settlement !== 'solana') {
+      let order = await readEscrow(rec.orderId);
+      for (let i = 0; !order && i < 4; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        order = await readEscrow(rec.orderId);
+      }
+      if (!order) return Response.json({ error: 'Todavía no vemos el pago en la red.' }, { status: 409 });
+      if (order.buyer !== rec.buyer) return Response.json({ error: 'El pago no es de esta billetera.' }, { status: 403 });
+      if (order.status !== 'open') return Response.json({ error: 'Ese pedido ya está cerrado.' }, { status: 409 });
+      if (order.amount < BigInt(rec.amount)) return Response.json({ error: 'El monto bloqueado no alcanza.' }, { status: 409 });
+      if (order.basketHash !== rec.basketHash) {
+        return Response.json({ error: 'El changuito bloqueado no es el cotizado.' }, { status: 409 });
+      }
     }
     rec.openSig = openSig ?? rec.openSig;
     rec.mode = 'live';

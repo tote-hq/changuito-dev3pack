@@ -17,6 +17,10 @@ export function closeHttp(decision: CloseDecision): { status: number; body: { sk
 export async function POST(req: Request): Promise<Response> {
   const body = (await req.json().catch(() => null)) as { buyers?: unknown } | null;
   const buyers = Array.isArray(body?.buyers) ? body.buyers.filter((item): item is string => typeof item === 'string') : [];
-  const http = closeHttp(solanaCloseDecision(process.env, buyers));
+  const http = closeHttp(solanaCloseDecision({
+    SOLANA_RESOLVER_SECRET: process.env.SOLANA_RESOLVER_SECRET,
+    SOLANA_ESCROW_ID: process.env.SOLANA_ESCROW_ID,
+    SOLANA_RPC_URL: process.env.SOLANA_RPC_URL,
+  }, buyers));
   return Response.json(http.body, { status: http.status });
 }

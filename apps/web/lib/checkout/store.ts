@@ -18,6 +18,10 @@ import type { ManualState } from './manual-policy.ts';
  */
 export interface CheckoutRecord {
   checkoutKind?: 'manual_fee_v1' | 'coto_real_v1';
+  /** Solana custody skips the Stellar escrow. Absent on every older record. */
+  settlement?: 'solana';
+  /** Coto cart id this Solana order locked. */
+  cartId?: string;
   orderNonce?: string;
   manual?: ManualState;
   /** Chosen at start and kept for this order. A later config flip does not move it. */
