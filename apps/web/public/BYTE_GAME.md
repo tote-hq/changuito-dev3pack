@@ -18,7 +18,7 @@ Prefer a product in a safe lane. A crash wipes the score, so a sure empty beats 
 {
   "name": "Los 60 segundos del Changuito",
   "api": {
-    "baseUrl": "https://app.changuito.me",
+    "baseUrl": "https://sol.changuito.me",
     "start": {
       "method": "POST",
       "path": "/api/game/start",
@@ -54,8 +54,8 @@ Prefer a product in a safe lane. A crash wipes the score, so a sure empty beats 
       "win": { "path": "beatRival", "equals": [true] },
       "score": { "path": "score", "label": "pts" }
     },
-    "watchUrl": "https://app.changuito.me/game/watch/{{gameId}}",
-    "playUrl": "https://app.changuito.me/game"
+    "watchUrl": "https://sol.changuito.me/game/watch/{{gameId}}",
+    "playUrl": "https://sol.changuito.me/game"
   }
 }
 ```
