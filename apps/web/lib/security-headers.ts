@@ -143,25 +143,29 @@ export function fixtureSecurityHeaders(
 }
 
 /**
- * The minute can be framed by this shop and by the spectator host.
+ * The minute can be framed by this shop and by the Byte Arena spectator host.
  * The rest of the shop stays `frame-ancestors 'none'`.
  */
-export const GAME_FRAME_ANCESTORS = "'self' https://app.bytearena.fun";
+export const GAME_FRAME_ANCESTORS =
+  "'self' https://app.bytearena.fun https://bytearena.fun https://www.bytearena.fun";
 
 export function gameSecurityHeaders(
   nodeEnv: string | undefined = process.env.NODE_ENV,
   ids: AnalyticsIds = ANALYTICS_IDS,
 ): { key: string; value: string }[] {
-  return appSecurityHeaders(nodeEnv, ids).map((header) => {
-    if (header.key === 'Content-Security-Policy') {
-      return {
-        key: header.key,
-        value: header.value.replace("frame-ancestors 'none'", `frame-ancestors ${GAME_FRAME_ANCESTORS}`),
-      };
-    }
-    if (header.key === 'X-Frame-Options') return { key: header.key, value: 'SAMEORIGIN' };
-    return header;
-  });
+  // No X-Frame-Options here: it cannot name another origin, and frame-ancestors
+  // is the header that does. next.config keeps the shop-wide DENY off these paths.
+  return appSecurityHeaders(nodeEnv, ids)
+    .filter((header) => header.key !== 'X-Frame-Options')
+    .map((header) => {
+      if (header.key === 'Content-Security-Policy') {
+        return {
+          key: header.key,
+          value: header.value.replace("frame-ancestors 'none'", `frame-ancestors ${GAME_FRAME_ANCESTORS}`),
+        };
+      }
+      return header;
+    });
 }
 
 export function appSecurityHeaders(

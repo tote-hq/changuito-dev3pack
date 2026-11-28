@@ -808,6 +808,7 @@
   background: var(--cream);
 }
 .chg-game-root .result .header { background: var(--cream); padding: 12px 16px 10px; gap: 10px; }
+.chg-game-root .result .close { border: 2px solid var(--espresso); }
 .chg-game-root .result .wordmark { height: 30px; }
 .chg-game-root .result .badge { display: none; }
 .chg-game-root .result-body {
@@ -839,8 +840,9 @@
   border: 2px solid var(--espresso);
   animation: result-rise 360ms ease-out both;
 }
-.chg-game-root .result-hero.is-win { background: var(--sunflower); }
-.chg-game-root .result-hero.is-lose { background: #FFFFFF; }
+.chg-game-root .result-hero { background: #FFFFFF; }
+/* Yellow stays an accent (a rim and a ring), never behind text. */
+.chg-game-root .result-hero.is-win { box-shadow: 0 6px 0 var(--sunflower); }
 .chg-game-root .result-mascot {
   height: clamp(110px, 21dvh, 180px);
   width: auto;
@@ -860,7 +862,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.chg-game-root .is-win .result-chip { background: var(--espresso); color: var(--cream); }
+.chg-game-root .is-win .result-chip { background: var(--espresso); color: var(--cream); box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 6px var(--sunflower); margin-top: 8px; }
 .chg-game-root .is-lose .result-chip { background: var(--clay); color: var(--espresso); }
 .chg-game-root .result-title {
   margin: 8px 0 0;
@@ -893,7 +895,7 @@
   text-align: center;
   min-width: 0;
 }
-.chg-game-root .score-card.is-lead { background: #FFF6DF; border-color: var(--sunflower); box-shadow: 0 4px 0 #C48D1E; }
+.chg-game-root .score-card.is-lead { border-color: var(--sunflower); border-width: 3px; box-shadow: 0 4px 0 var(--espresso); }
 .chg-game-root .score-card.is-ahead { border-color: var(--espresso); }
 .chg-game-root .who {
   font-size: 12px;
@@ -976,12 +978,18 @@
   background: var(--cream);
   border-top: 1px solid rgba(42, 26, 20, 0.08);
 }
-.chg-game-root .result-actions .cta.wide { margin-top: 0; font-size: 21px; }
+.chg-game-root .result-actions .cta.wide {
+  margin-top: 0;
+  font-size: 21px;
+  background: var(--espresso);
+  color: var(--cream);
+  box-shadow: 0 5px 0 var(--sunflower);
+}
 .chg-game-root .btn-again {
   min-height: 52px;
   border-radius: 999px;
   border: 2px solid var(--espresso);
-  background: transparent;
+  background: #FFFFFF;
   color: var(--espresso);
   font-family: "Baloo 2", sans-serif;
   font-weight: 800;
@@ -997,6 +1005,7 @@
   font-weight: 700;
   color: var(--espresso);
 }
+.chg-game-root a:focus-visible,
 .chg-game-root button:focus-visible {
   outline: 3px solid var(--espresso);
   outline-offset: 3px;

@@ -18,7 +18,7 @@ Prefer a product in a safe lane. A crash wipes the score, so a sure empty beats 
 {
   "name": "Jugá vs. un Changuito de IA",
   "api": {
-    "baseUrl": "https://sol.changuito.me",
+    "baseUrl": "https://changuito-sol.changuito.workers.dev",
     "start": {
       "method": "POST",
       "path": "/api/game/start",
@@ -54,8 +54,8 @@ Prefer a product in a safe lane. A crash wipes the score, so a sure empty beats 
       "win": { "path": "beatRival", "equals": [true] },
       "score": { "path": "score", "label": "pts" }
     },
-    "watchUrl": "https://sol.changuito.me/game/watch/{{gameId}}",
-    "playUrl": "https://sol.changuito.me/game"
+    "watchUrl": "https://changuito-sol.changuito.workers.dev/game/watch/{{gameId}}",
+    "playUrl": "https://changuito-sol.changuito.workers.dev/game"
   }
 }
 ```
