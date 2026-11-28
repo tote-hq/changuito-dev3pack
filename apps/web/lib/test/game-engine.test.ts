@@ -54,9 +54,11 @@ describe('the minute', () => {
         return row.lanes[lane]?.kind === 'obstacle';
       });
       if (bad && run.score > 0) {
+        const had = run.score;
         const next = applyMove(run, bad);
         assert.equal(next.status, 'crashed');
         assert.equal(next.score, 0);
+        assert.equal(next.gathered, had);
         assert.equal(next.endedBecause, 'crash');
         const again = applyMove(next, 'stay');
         assert.equal(again.step, next.step);

@@ -116,6 +116,7 @@ export function toStateJson(
     lane: run.lane,
     laneName: laneName(run.lane),
     score: run.score,
+    gathered: run.gathered,
     collected: run.collected,
     canMove: run.status === 'playing',
     legalDirections: run.status === 'playing' ? ['left', 'right', 'stay'] : [],

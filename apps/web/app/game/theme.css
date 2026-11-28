@@ -393,6 +393,45 @@
   border-color: #9BB7C2;
   color: #2A4450;
 }
+.chg-game-root .play-call {
+  align-self: center;
+  margin: 0 0 8px;
+  text-align: center;
+  font-family: "Baloo 2", sans-serif;
+  font-size: 22px;
+  line-height: 1.15;
+  padding: 6px 18px 4px;
+  border-radius: 999px;
+  color: var(--espresso);
+}
+.chg-game-root .play-call.danger {
+  background: #F8E4DE;
+  box-shadow: 0 0 0 3px rgba(224, 122, 95, 0.45);
+  animation: chg-warn 600ms ease-in-out infinite;
+}
+.chg-game-root .play-call.grab { background: var(--sunflower); }
+.chg-game-root .play-call.clear {
+  background: #fff;
+  border: 1.5px solid rgba(42, 26, 20, 0.12);
+}
+@keyframes chg-warn {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+.chg-game-root .how-to {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--espresso);
+}
+.chg-game-root .collect.is-next,
+.chg-game-root .obstacle.is-next {
+  outline: 3px solid var(--sunflower);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+.chg-game-root .obstacle.is-next { outline-color: #E07A5F; }
 .chg-game-root .aisle-tag {
   justify-self: end;
   font-size: 13.5px;
@@ -915,7 +954,8 @@
   .chg-game-root .shelf-row,
   .chg-game-root .pickup-float,
   .chg-game-root .ring,
-  .chg-game-root .ctrl {
+  .chg-game-root .ctrl,
+  .chg-game-root .play-call {
     transition: none;
     animation: none;
   }

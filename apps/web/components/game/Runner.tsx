@@ -31,6 +31,7 @@ interface GameView {
   secondsLeft: number;
   lane: number;
   score: number;
+  gathered: number;
   beatRival: boolean;
   ahead: AheadRow[];
   lastPickup: { points: number } | null;
@@ -56,6 +57,7 @@ function asView(json: Record<string, unknown>): GameView {
     secondsLeft: Number(json.secondsLeft ?? 60),
     lane: Number(json.lane ?? 1),
     score: Number(json.score ?? 0),
+    gathered: Number(json.gathered ?? json.score ?? 0),
     beatRival: json.beatRival === true,
     ahead: Array.isArray(json.ahead) ? (json.ahead as AheadRow[]) : [],
     lastPickup: pickupOf(json),
@@ -316,6 +318,14 @@ function spot(lane: number, distance: number): CSSProperties {
   };
 }
 
+function nextCue(view: GameView, aimLane: number): { tone: 'danger' | 'grab' | 'clear'; text: string } {
+  const row = view.ahead.find((item) => item.distance === 1) ?? view.ahead[0];
+  const cell = row?.lanes.find((item) => item.lane === aimLane);
+  if (!cell || cell.kind === 'empty') return { tone: 'clear', text: gameCopy.callClear };
+  if (cell.kind === 'obstacle') return { tone: 'danger', text: gameCopy.callDanger };
+  return { tone: 'grab', text: gameCopy.callGrab(cell.points ?? 0) };
+}
+
 function laneLeft(lane: number, ahead: boolean): string {
   const spread = ahead ? 12 : 16;
   return `${50 + (lane - 1) * spread}%`;
@@ -386,6 +396,11 @@ function Aisle({
         </div>
         <span className="aisle-tag">{gameCopy.aisle(aisleNumber(view.seed))}</span>
       </div>
+      {interactive ? (
+        <p className={`play-call ${nextCue(view, aimLane).tone}`} role="status" data-testid="game-call">
+          {nextCue(view, aimLane).text}
+        </p>
+      ) : null}
       <div
         className={rolling ? 'aisle is-rolling' : 'aisle'}
         role="group"
@@ -406,16 +421,17 @@ function Aisle({
             const along = rolling ? row.distance - roll : row.distance;
             const style = spot(cell.lane, along);
             const mark = view.step + row.distance;
+            const hot = row.distance === 1 && cell.lane === aimLane ? ' is-next' : '';
             if (cell.kind === 'product') {
               return (
-                <div className="collect" style={style} key={`p-${mark}-${cell.lane}`} data-kind="product" data-lane={cell.lane} data-distance={row.distance} data-points={cell.points ?? 0}>
+                <div className={`collect${hot}`} style={style} key={`p-${mark}-${cell.lane}`} data-kind="product" data-lane={cell.lane} data-distance={row.distance} data-points={cell.points ?? 0}>
                   <span className="pop">+{cell.points ?? 0}</span>
                   <ItemIcon name={cell.name} />
                 </div>
               );
             }
             return (
-              <div className="obstacle" style={style} key={`o-${mark}-${cell.lane}`} data-kind="obstacle" data-lane={cell.lane} data-distance={row.distance}>
+              <div className={`obstacle${hot}`} style={style} key={`o-${mark}-${cell.lane}`} data-kind="obstacle" data-lane={cell.lane} data-distance={row.distance}>
                 <ObstacleGraphic variant={mark + cell.lane} />
               </div>
             );
@@ -436,6 +452,8 @@ function Aisle({
         </div>
       </div>
       {interactive ? (
+        <>
+        <p className="how-to">{gameCopy.howTo}</p>
         <div className="controls">
           <button type="button" className="ctrl left" data-testid="game-left" aria-keyshortcuts="ArrowLeft" onClick={onLeft} onPointerDown={onHoldLeft} onPointerUp={onRelease} onPointerCancel={onRelease}>
             <span className="keycap"><Arrow dir="left" /></span>
@@ -447,6 +465,7 @@ function Aisle({
             <span className="keycap"><Arrow dir="right" /></span>
           </button>
         </div>
+        </>
       ) : (
         <p className="status-note">{gameCopy.watching}</p>
       )}
@@ -735,8 +754,8 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
           <div className="compare">
             <div className={won ? 'compare-card winner' : 'compare-card'}>
               <div className="who">{gameCopy.youTag}</div>
-              <div className="pts" data-testid="game-score">{gameCopy.pts(view.score)}</div>
-              {won ? <div className="winner-flag">{gameCopy.won}</div> : null}
+              <div className="pts" data-testid="game-score">{gameCopy.pts(view.status === 'crashed' ? view.gathered : view.score)}</div>
+              {won ? <div className="winner-flag">{gameCopy.won}</div> : <div className="aisle-mini">{view.status === 'crashed' ? gameCopy.crashKept : gameCopy.gathered}</div>}
             </div>
             <div className="compare-card">
               <div className="who">{gameCopy.rivalTag}</div>

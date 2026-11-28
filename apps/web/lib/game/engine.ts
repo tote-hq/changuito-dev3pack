@@ -25,6 +25,8 @@ export interface Run {
   endedBecause: EndedBecause;
   moves: Direction[];
   lastPickup: Pickup | null;
+  /** Points earned in the run. A crash keeps this and sets score back to 0. */
+  gathered: number;
 }
 
 export function createRun(seed: string): Run {
@@ -38,6 +40,7 @@ export function createRun(seed: string): Run {
     endedBecause: null,
     moves: [],
     lastPickup: null,
+    gathered: 0,
   };
 }
 
@@ -57,6 +60,7 @@ export function applyMove(run: Run, direction: Direction): Run {
       endedBecause: 'crash',
       moves,
       lastPickup: null,
+      gathered: run.score,
     };
   }
   const gained = cell.kind === 'product' ? cell.points : 0;
@@ -71,6 +75,7 @@ export function applyMove(run: Run, direction: Direction): Run {
     endedBecause: done ? 'time' : null,
     moves,
     lastPickup: cell.kind === 'product' ? { name: cell.name, points: cell.points } : null,
+    gathered: run.score + gained,
   };
 }
 
