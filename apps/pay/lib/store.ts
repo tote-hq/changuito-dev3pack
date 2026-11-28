@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import postgres from 'postgres';
 
 import type { Patch, Row } from './funding.ts';
@@ -35,12 +37,48 @@ export function rowFromDb(raw: Record<string, unknown>): Row {
   };
 }
 
-let cached: ReturnType<typeof postgres> | undefined;
+type Sql = ReturnType<typeof postgres>;
+type OpenClient = (url: string) => Sql;
 
-function sql() {
+function defaultOpen(url: string): Sql {
+  return postgres(url, { prepare: false, max: 1, idle_timeout: 20 });
+}
+
+let openClient: OpenClient = defaultOpen;
+
+/**
+ * Tests only. Replaces the constructor that opens a client and drops the
+ * module cache so the next open is counted without a database.
+ */
+export function __setPostgresFactoryForTests(next?: OpenClient): void {
+  openClient = next ?? defaultOpen;
+  cached = undefined;
+}
+
+let cached: Sql | undefined;
+
+/**
+ * One Postgres client for the request running `fn`.
+ *
+ * get and save in that request share it. The client is not closed when `fn`
+ * returns; an idle connection closes itself. Outside a request the module
+ * cache is the one this file already kept.
+ */
+const requestClients = new AsyncLocalStorage<{ client?: Sql }>();
+
+export function runInStoreRequest<T>(fn: () => T): T {
+  return requestClients.run({}, fn);
+}
+
+function sql(): Sql | null {
   const url = process.env.DATABASE_URL;
   if (!url) return null;
-  if (!cached) cached = postgres(url, { prepare: false, max: 1 });
+  const scope = requestClients.getStore();
+  if (scope) {
+    if (!scope.client) scope.client = openClient(url);
+    return scope.client;
+  }
+  if (!cached) cached = openClient(url);
   return cached;
 }
 
