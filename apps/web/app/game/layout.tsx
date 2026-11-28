@@ -4,7 +4,7 @@ import './theme.css';
 
 export const metadata: Metadata = {
   title: 'Los 60 segundos',
-  description: 'Empujá el changuito, esquivá las góndolas y juntá productos en un minuto.',
+  description: 'Esquivá las góndolas, juntá productos y superá a Don Changuito para desbloquear tu premio.',
 };
 
 export default function GameLayout({ children }: { children: React.ReactNode }) {

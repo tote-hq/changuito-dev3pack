@@ -54,10 +54,12 @@ describe('prizes', () => {
 
 describe('shopper words and art slots', () => {
   it('uses voseo and keeps the banned pose and the banned words out of the minute', () => {
-    assert.equal(gameCopy.play, 'Jugá');
-    assert.match(gameCopy.instructions, /cambiás/);
-    assert.equal(gameCopy.scoreLabel, 'Vos vs. Don Changuito');
-    assert.doesNotMatch(gameCopy.instructions, /puedes|tienes|tú/);
+    assert.equal(gameCopy.play, 'Jugá ahora (60 s)');
+    assert.match(gameCopy.crashNote, /chocás/);
+    assert.match(gameCopy.crashNote, /volvés/);
+    assert.equal(gameCopy.badge, 'Vos vs. Don Changuito');
+    assert.equal(gameCopy.startPurchase, 'Empezá tu compra en Changuito');
+    assert.doesNotMatch(`${gameCopy.lead} ${gameCopy.crashNote} ${gameCopy.pick}`, /puedes|tienes|tú/);
     const files = [
       ...textFiles(join(root, 'lib/game')),
       ...textFiles(join(root, 'components/game')),
@@ -72,17 +74,20 @@ describe('shopper words and art slots', () => {
     }
   });
 
-  it('keeps the official cart, a swappable monkey, a tinted ghost, and a win slot', () => {
-    assert.equal(GAME_ASSETS.mascotIdle.endsWith('mascot-idle.png'), true);
-    assert.equal(GAME_ASSETS.mascotRunning.endsWith('mascot-running.png'), true);
-    assert.equal(GAME_ASSETS.player.endsWith('player-monkey.svg'), true);
-    assert.equal(GAME_ASSETS.playerComposed, false);
-    assert.equal(GAME_ASSETS.ghost.endsWith('mascot-ghost.png'), true);
-    assert.equal(GAME_ASSETS.ghostNeedsTint, true);
-    assert.equal(GAME_ASSETS.win.endsWith('win-placeholder.svg'), true);
-    const ghost = readFileSync(join(root, 'public/game/assets/mascot-ghost.png'));
-    const idle = readFileSync(join(root, 'public/game/assets/mascot-idle.png'));
-    assert.equal(ghost.equals(idle), true);
+  it('uses the composed monkey, the tinted ghost file, and the celebration pose', () => {
+    assert.equal(GAME_ASSETS.playerIdle.endsWith('monito-empuja-carrito-idle.png'), true);
+    assert.equal(GAME_ASSETS.player.endsWith('monito-empuja-carrito.png'), true);
+    assert.equal(GAME_ASSETS.playerComposed, true);
+    assert.equal(GAME_ASSETS.ghost.endsWith('don-changuito.png'), true);
+    assert.equal(GAME_ASSETS.ghostNeedsTint, false);
+    assert.equal(GAME_ASSETS.win.endsWith('exito-v2.png'), true);
+    assert.equal(GAME_ASSETS.wordmark.endsWith('wordmark.png'), true);
+    const names = readdirSync(join(root, 'public/game/assets'));
+    assert.equal(names.includes('exito-v2.png'), true);
+    assert.equal(
+      names.some((name) => /mascota-exito|cart-idle|cart-corriendo|mascot-festejo|player-monkey|win-placeholder/.test(name)),
+      false,
+    );
   });
 });
 

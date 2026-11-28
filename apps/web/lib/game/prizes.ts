@@ -3,9 +3,10 @@ import { PRIZE_HARD_CAP_ARS, PRIZE_LIST_MAX_ARS } from './constants.ts';
 /**
  * Collectibles on the aisle, and the prizes a score unlocks.
  *
- * Prices here are placeholders. The final list arrives with the design.
- * Every prize stays under PRIZE_LIST_MAX_ARS. The engine drops a prize
- * above PRIZE_HARD_CAP_ARS, and it drops coffee under any name.
+ * Prize prices are the Día list checked on 28 November 2026. Every prize
+ * stays under PRIZE_LIST_MAX_ARS. The engine drops a prize above
+ * PRIZE_HARD_CAP_ARS, and it drops coffee under any name. Prices stay off
+ * the screen.
  */
 
 export interface Collectible {
@@ -35,41 +36,50 @@ export const COLLECTIBLES: readonly Collectible[] = [
 
 export const PRIZES: readonly Prize[] = [
   {
-    id: 'galletitas',
-    name: 'Galletitas surtidas',
-    sku: 'PLACEHOLDER-GALLETITAS',
-    priceArs: 1800,
+    id: 'cepita-naranja',
+    name: 'Jugo Cepita del Valle Naranja 1 L',
+    sku: '27313',
+    priceArs: 1533,
     points: 40,
   },
   {
-    id: 'fideos',
-    name: 'Fideos secos 500 g',
-    sku: 'PLACEHOLDER-FIDEOS',
-    priceArs: 1600,
-    points: 80,
-  },
-  {
-    id: 'arroz',
-    name: 'Arroz 1 kg',
-    sku: 'PLACEHOLDER-ARROZ',
-    priceArs: 1900,
-    points: 120,
-  },
-  {
-    id: 'yerba',
-    name: 'Yerba mate 1 kg',
-    sku: 'PLACEHOLDER-YERBA',
-    priceArs: 3500,
-    points: 180,
-  },
-  {
-    id: 'aceite',
-    name: 'Aceite de girasol 900 ml',
-    sku: 'PLACEHOLDER-ACEITE',
-    priceArs: 3200,
-    points: 240,
+    id: 'yerba-playadito',
+    name: 'Yerba Mate Playadito Suave 500 g',
+    sku: '269578',
+    priceArs: 2250,
+    points: 40,
   },
 ];
+
+/** The two rubros on the start screen. Prices stay off the screen. */
+export const PRIZE_CATEGORIES = [
+  {
+    id: 'yerba',
+    title: 'Yerba y galletitas',
+    selected: 'Seleccionado',
+    idle: 'Tocá para elegir',
+    kicker: 'Yerba y galletitas',
+    headline: 'Listo para tu primer carrito',
+    body: 'Yerba Playadito de 500 g lista para sumar a tu primer carrito.',
+    askName: 'Yerba Mate Playadito Suave 500 g',
+    priceArs: 2250,
+    sku: '269578',
+  },
+  {
+    id: 'jugos',
+    title: 'Jugos y snacks',
+    selected: 'Seleccionado',
+    idle: 'Tocá para elegir',
+    kicker: 'Jugos y snacks',
+    headline: 'Listo para tu primer carrito',
+    body: 'Cepita naranja de 1 L lista para sumar a tu primer carrito.',
+    askName: 'Jugo Cepita del Valle Naranja 1 L',
+    priceArs: 1533,
+    sku: '27313',
+  },
+] as const;
+
+export type PrizeCategoryId = (typeof PRIZE_CATEGORIES)[number]['id'];
 
 const COFFEE = /caf[eé]|coffee|cappuccino|latte/i;
 

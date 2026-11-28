@@ -22,7 +22,7 @@ export interface GamePrizeMessage {
 
 export interface GameParentMessage {
   type: typeof GAME_MESSAGE_TYPE;
-  event: 'ready' | 'finished' | 'crashed' | 'ask';
+  event: 'ready' | 'finished' | 'crashed' | 'ask' | 'close';
   verified: boolean;
   gameId: string;
   seed: string;

@@ -1,53 +1,49 @@
 /**
- * Shopper-facing words for the minute. Rioplatense, voseo.
- * The English block is only the button on the shop, which follows the app language.
+ * Shopper-facing words. The approved screens are the source.
+ * Rioplatense, voseo. No em dash, no en dash.
  */
 
 export const gameCopy = {
   title: 'Los 60 segundos del Changuito',
-  lead: 'Empujá el changuito, esquivá las góndolas y juntá productos.',
-  play: 'Jugá',
-  again: 'Jugá de nuevo',
+  lead: 'Esquivá las góndolas, juntá productos y superá a Don Changuito para desbloquear tu premio.',
+  badge: 'Vos vs. Don Changuito',
+  close: 'Cerrar',
+  challenge: 'Desafío en vivo',
+  beatThis: 'Este es el puntaje que tenés que superar',
+  pick: 'Elegí qué querés ganar:',
+  play: 'Jugá ahora (60 s)',
+  arrows: 'Solo flechas',
   left: 'Izquierda',
   right: 'Derecha',
-  you: 'Vos',
-  rival: 'Don Changuito',
-  scoreLabel: 'Vos vs. Don Changuito',
-  crash: 'Chocaste. Los puntos volvieron a cero.',
-  finished: (score: number) => `Se cumplió el minuto. Sumaste ${score} puntos.`,
-  pickup: (name: string, score: number) => `Juntaste ${name}. Van ${score} puntos.`,
-  noRival: 'Don Changuito todavía no corrió esta góndola.',
-  need: (n: number, name: string) => `Te faltan ${n} puntos para ${name}.`,
-  unlocked: (name: string) => `Desbloqueaste ${name}.`,
-  beat: 'Le ganaste a Don Changuito.',
-  behind: 'Don Changuito quedó adelante.',
-  instructions:
-    'El changuito avanza solo. Con las flechas o los botones cambiás de carril. Si chocás, los puntos vuelven a cero.',
-  saveFail: 'No se pudo guardar la corrida. Así no se abre el premio.',
+  crashNote: 'Si chocás, volvés a 0',
+  youTag: 'Vos',
+  rivalTag: 'Don Changuito',
+  won: 'Ganaste',
+  winBadge: '¡Le ganaste a Don Changuito!',
+  rewardKicker: 'Premio desbloqueado',
+  startPurchase: 'Empezá tu compra en Changuito',
+  another: 'Jugar otro pasillo',
+  watchRival: 'Ver la jugada de Don Changuito',
+  youScore: (n: number) => `Vos: ${n} pts`,
+  rivalScore: (n: number) => `Don Changuito: ${n} pts`,
+  pts: (n: number) => `${n} pts`,
+  aisle: (n: number) => `Pasillo #${n}`,
+  aisleMeta: (n: number) => `Pasillo #${n} · Este es el puntaje que tenés que superar`,
+  clock: (secondsLeft: number) => {
+    const total = Math.max(0, Math.ceil(secondsLeft));
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  },
+  askSentence: (name: string) => `Quiero comprar ${name}.`,
+  replayNote: 'La jugada de Don Changuito queda en este pasillo.',
   openFail: 'No se pudo abrir la góndola. Probá de nuevo.',
+  saveFail: 'No se pudo guardar la corrida. Así no se abre el premio.',
   watchMissing: 'Esta corrida no está.',
   watching: 'Estás mirando la corrida.',
   loading: 'Abriendo la góndola.',
-  aisle: 'Góndola',
-  shelf: 'Góndola',
-  ask: 'Pedir este premio',
-  askSentence: (name: string) => `Quiero comprar ${name}.`,
-  time: 'Tiempo',
-  seconds: (n: number) => `${n} s`,
-  points: (n: number) => `${n} puntos`,
+  behind: 'Don Changuito quedó adelante.',
+  crash: 'Chocaste. Los puntos volvieron a cero.',
 };
 
-export const launcherCopy = {
-  es: {
-    open: 'Jugá los 60 segundos',
-    title: 'Los 60 segundos del Changuito',
-    ask: 'Pedir este premio',
-    frame: 'Juego de los 60 segundos',
-  },
-  en: {
-    open: 'Play the 60 seconds',
-    title: '60 seconds of Changuito',
-    ask: 'Ask for this prize',
-    frame: '60 second game',
-  },
-} as const;
+export const LAUNCHER_LABEL = 'Jugá los 60 segundos';
