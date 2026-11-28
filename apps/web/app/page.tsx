@@ -3,6 +3,7 @@ import { PUBLIC_LEGAL } from '@changuito/trust';
 import { BetaOnboarding } from '../components/BetaOnboarding';
 import { Chat } from '../components/Chat';
 import { Deck } from '../components/Deck';
+import { GameLauncher } from '../components/GameLauncher';
 import { HumanGate } from '../components/HumanGate';
 import { LangProvider } from '../components/LangProvider';
 import { LangToggle } from '../components/LangToggle';
@@ -68,6 +69,7 @@ export default async function Home() {
                       en: 'Tell Changuito what you need and let it take care of the planning.',
                     })}
                   </p>
+                  <GameLauncher />
                 </header>
                 <BetaOnboarding />
                 <HumanGate siteKey={siteKey}>

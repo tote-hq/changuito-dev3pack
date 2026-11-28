@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { adminDocumentCsp, decideAdmin } from './lib/admin/gate';
+import { GAME_CORS } from './lib/game/cors';
+import { isGameApi } from './lib/game/gate';
 import {
   AI_BOT_UA,
   hasBrowserFetchHints,
@@ -43,6 +45,22 @@ export async function middleware(req: NextRequest) {
   if (path === '/api/compare/probe' && req.method === 'GET') {
     const res = NextResponse.next();
     res.headers.set('Cache-Control', 'no-store');
+    return res;
+  }
+
+  // The agent manifest is a public document. Byte Arena fetches it with no browser.
+  if (path === '/BYTE_GAME.md' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const res = NextResponse.next();
+    res.headers.set('cache-control', 'public, max-age=300');
+    res.headers.set('content-type', 'text/markdown; charset=utf-8');
+    return res;
+  }
+
+  // Public minute. No shopper session, open CORS. Every other API stays gated.
+  if (isGameApi(path)) {
+    if (req.method === 'OPTIONS') return new NextResponse(null, { status: 204, headers: GAME_CORS });
+    const res = NextResponse.next();
+    for (const [key, value] of Object.entries(GAME_CORS)) res.headers.set(key, value);
     return res;
   }
 
