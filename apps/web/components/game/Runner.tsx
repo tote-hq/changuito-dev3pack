@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode,
 
 import { GAME_ASSETS } from '../../lib/game/assets.ts';
 import { STEP_MS, isDirection, type Direction } from '../../lib/game/constants.ts';
-import { gameCopy } from '../../lib/game/copy.ts';
+import { SHOP_URL, gameCopy } from '../../lib/game/copy.ts';
 import { applyMove, createRun, type Run } from '../../lib/game/engine.ts';
 import { postGameMessage, type GamePrizeMessage } from '../../lib/game/messages.ts';
 import { PRIZE_CATEGORIES, type PrizeCategoryId } from '../../lib/game/prizes.ts';
@@ -487,7 +487,6 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
   const [previewSeed, setPreviewSeed] = useState(seed ?? '');
   const [previewScore, setPreviewScore] = useState(0);
   const [live, setLive] = useState('');
-  const [replayNote, setReplayNote] = useState('');
   const held = useRef<Direction>('stay');
   const starting = useRef(false);
   const queued = useRef<Direction | null>(null);
@@ -631,7 +630,6 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
     setPhase('loading');
     setVerified(false);
     setLive('');
-    setReplayNote('');
     try {
       const res = await fetch('/api/game/start', {
         method: 'POST',
@@ -696,17 +694,17 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
     }
   }
 
-  function askPurchase() {
-    const prize = chosenPrize();
+  /** Framed in the shop: the parent closes the game and goes on to the cart step. */
+  function goShop() {
     postGameMessage({
       type: 'changuito:game',
-      event: 'ask',
-      verified: verified,
+      event: 'go-shop',
+      verified,
       gameId: view?.gameId ?? '',
       seed: view?.seed ?? previewSeed,
       score: view?.score ?? 0,
-      status: 'finished',
-      prize,
+      status: view?.status === 'crashed' ? 'crashed' : 'finished',
+      prize: won ? chosenPrize() : null,
     });
   }
 
@@ -751,59 +749,72 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
   }
 
   if (phase === 'over' && view) {
+    const crashed = view.status === 'crashed';
+    const mine = crashed ? view.gathered : view.score;
+    const theirs = view.rival.present ? view.rival.finalScore : 0;
+    const missing = Math.max(1, theirs - mine + 1);
+    const headline = won ? gameCopy.winBadge : crashed ? gameCopy.loseCrashTitle : gameCopy.loseBehindTitle;
+    const lead = won ? gameCopy.winLead(mine) : crashed ? gameCopy.loseCrashLead(mine) : gameCopy.loseBehindLead(missing);
+    const youLead = won || (!crashed && mine >= theirs);
     return (
-      <Shell scale={scale} screen={won ? 'win' : 'end'}>
-        <Header onClose={close} />
-        <div className="body body-win">
-          <p className="sr-only" aria-live="polite" data-testid="game-live">{live}</p>
-          <div className="win-head">
-            <img
-              className="win-mascot"
-              src={won ? GAME_ASSETS.win : GAME_ASSETS.playerIdle}
-              alt={won ? 'Changuito y el monito festejando' : ''}
-              data-testid="game-win-art"
-            />
-            {won ? <div className="win-badge">{gameCopy.winBadge}</div> : view.status === 'crashed' ? null : <div className="win-badge">{gameCopy.behind}</div>}
-          </div>
-          <div className="compare">
-            <div className={won ? 'compare-card winner' : 'compare-card'}>
-              <div className="who">{gameCopy.youTag}</div>
-              <div className="pts" data-testid="game-score">{gameCopy.pts(view.status === 'crashed' ? view.gathered : view.score)}</div>
-              {won ? <div className="winner-flag">{gameCopy.won}</div> : <div className="aisle-mini">{gameCopy.gathered}</div>}
-            </div>
-            <div className="compare-card">
-              <div className="who">{gameCopy.rivalTag}</div>
-              <div className="pts" data-testid="game-rival">{gameCopy.pts(view.rival.present ? view.rival.finalScore : 0)}</div>
-              <div className="aisle-mini">{gameCopy.aisle(aisleNumber(view.seed))}</div>
-            </div>
-          </div>
-          {won ? (
-            <div className="reward">
-              <div className="reward-icon" aria-hidden="true">{cat.id === 'yerba' ? <YerbaIcon size={34} /> : <JuiceIcon size={34} />}</div>
-              <div>
-                <div className="reward-kicker">{gameCopy.rewardKicker} · {cat.kicker}</div>
-                <div className="reward-title">{cat.headline}</div>
-                <div className="reward-copy">{cat.body}</div>
+      <div className="result" data-testid="game-screen" data-screen={won ? 'win' : 'end'}>
+        <div className="result-inner">
+          <Header onClose={close} />
+          <div className="result-body">
+            <p className="sr-only" aria-live="polite" data-testid="game-live">{live}</p>
+            <h1 className="result-game">{gameCopy.title}</h1>
+            <section className={won ? 'result-hero is-win' : 'result-hero is-lose'}>
+              <img
+                className="result-mascot"
+                src={won ? GAME_ASSETS.win : GAME_ASSETS.playerIdle}
+                alt={won ? 'Changuito y el monito festejando' : ''}
+                data-testid="game-win-art"
+              />
+              <span className="result-chip">{won ? gameCopy.won : gameCopy.loseKicker}</span>
+              <h2 className="result-title">{headline}</h2>
+              <p className="result-lead">{lead}</p>
+            </section>
+            <div className="result-vs">
+              <div className={youLead ? 'score-card is-lead' : 'score-card'}>
+                <div className="who">{gameCopy.youTag}</div>
+                <div className="pts" data-testid="game-score">{gameCopy.pts(mine)}</div>
+                {crashed ? <div className="aisle-mini">{gameCopy.gathered}</div> : null}
+              </div>
+              <span className="vs-chip" aria-hidden="true">{gameCopy.vs}</span>
+              <div className={youLead ? 'score-card' : 'score-card is-ahead'}>
+                <div className="who">{gameCopy.rivalTag}</div>
+                <div className="pts" data-testid="game-rival">{gameCopy.pts(theirs)}</div>
+                <div className="aisle-mini">{gameCopy.aisle(aisleNumber(view.seed))}</div>
               </div>
             </div>
-          ) : null}
-          {!verified ? <p className="alert" role="alert">{gameCopy.saveFail}</p> : null}
-          {won ? (
-            <button type="button" className="cta wide" data-testid="game-ask-prize" onClick={askPurchase}>
-              {gameCopy.startPurchase}
-            </button>
-          ) : null}
-          <div className="secondary-row">
-            <button type="button" className="link-btn" data-testid="game-again" onClick={() => { starting.current = false; setReplayNote(''); setPhase('intro'); setView(null); }}>
+            {won ? (
+              <div className="result-prize">
+                <div className="reward-icon" aria-hidden="true">{cat.id === 'yerba' ? <YerbaIcon size={34} /> : <JuiceIcon size={34} />}</div>
+                <div>
+                  <div className="reward-kicker">{gameCopy.rewardKicker} · {cat.kicker}</div>
+                  <div className="reward-title">{cat.headline}</div>
+                  <div className="reward-copy">{cat.body}</div>
+                </div>
+              </div>
+            ) : null}
+            {!verified ? <p className="alert" role="alert">{gameCopy.saveFail}</p> : null}
+          </div>
+          <div className="result-actions">
+            {embed ? (
+              <button type="button" className="cta wide" data-testid="game-go-shop" onClick={goShop}>
+                {gameCopy.goShop}
+              </button>
+            ) : (
+              <a className="cta wide" data-testid="game-go-shop" href={SHOP_URL}>
+                {gameCopy.goShop}
+              </a>
+            )}
+            <button type="button" className="btn-again" data-testid="game-again" onClick={() => { starting.current = false; setPhase('intro'); setView(null); }}>
               {gameCopy.another}
             </button>
-            <button type="button" className="chip" data-testid="game-watch-rival" onClick={() => { setReplayNote(gameCopy.replayNote); setLive(gameCopy.replayNote); }}>
-              {gameCopy.watchRival}
-            </button>
           </div>
-          {replayNote ? <p className="status-note" role="status">{replayNote}</p> : null}
         </div>
-      </Shell>
+      </div>
     );
   }
 

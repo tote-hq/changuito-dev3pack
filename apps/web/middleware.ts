@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { adminDocumentCsp, decideAdmin } from './lib/admin/gate';
 import { GAME_CORS } from './lib/game/cors';
+import { GAME_PUBLIC_ORIGIN, isGameOnlyHost, isGamePage, isGamePublicPath } from './lib/game/host';
+import { GAME_TITLE } from './lib/game/title';
 import { isGameApi } from './lib/game/gate';
 import {
   AI_BOT_UA,
@@ -46,6 +48,31 @@ export async function middleware(req: NextRequest) {
     const res = NextResponse.next();
     res.headers.set('Cache-Control', 'no-store');
     return res;
+  }
+
+  // The Worker's own address serves the game and nothing else. The arena reaches
+  // the game here because sol.changuito.me challenges every non-browser request.
+  if (isGameOnlyHost(req.nextUrl.hostname)) {
+    if (path === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const card = {
+        game: GAME_TITLE,
+        manifest: `${GAME_PUBLIC_ORIGIN}/BYTE_GAME.md`,
+        start: { method: 'POST', url: `${GAME_PUBLIC_ORIGIN}/api/game/start` },
+        play: `${GAME_PUBLIC_ORIGIN}/game`,
+      };
+      return new NextResponse(req.method === 'HEAD' ? null : JSON.stringify(card), {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' },
+      });
+    }
+    if (!isGamePublicPath(path)) {
+      return new NextResponse('Not found.', {
+        status: 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8', ...PRIVATE_NO_STORE },
+      });
+    }
+    // The player page and the spectator page carry no shopper session.
+    if (isGamePage(path)) return NextResponse.next();
   }
 
   // The agent manifest is a public document. Byte Arena fetches it with no browser.

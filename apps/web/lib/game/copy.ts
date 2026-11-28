@@ -1,17 +1,19 @@
+import { GAME_TITLE } from './title.ts';
+
 /**
  * Shopper-facing words. The approved screens are the source.
  * Rioplatense, voseo. No em dash, no en dash.
  */
 
 export const gameCopy = {
-  title: 'Los 60 segundos del Changuito',
+  title: GAME_TITLE,
   lead: 'Esquivá las góndolas, juntá productos y superá a Don Changuito para desbloquear tu premio.',
   badge: 'Vos vs. Don Changuito',
   close: 'Cerrar',
   challenge: 'Desafío en vivo',
   beatThis: 'Este es el puntaje que tenés que superar',
   pick: 'Elegí qué querés ganar:',
-  play: 'Jugá ahora (60 s)',
+  play: 'Jugá ahora',
   arrows: 'Solo flechas',
   left: 'Izquierda',
   right: 'Derecha',
@@ -25,10 +27,16 @@ export const gameCopy = {
   rivalTag: 'Don Changuito',
   won: 'Ganaste',
   winBadge: '¡Le ganaste a Don Changuito!',
+  winLead: (n: number) => `Sumaste ${n} pts y quedaste adelante.`,
+  loseKicker: 'Casi',
+  loseCrashTitle: 'Otra vuelta y lo lográs',
+  loseCrashLead: (n: number) => `Juntaste ${n} pts. Probá de nuevo: el pasillo es el mismo.`,
+  loseBehindTitle: 'Estuviste muy cerca',
+  loseBehindLead: (n: number) => `Te ${n === 1 ? 'faltó 1 pt' : `faltaron ${n} pts`} para ganarle a Don Changuito.`,
+  vs: 'VS',
   rewardKicker: 'Premio desbloqueado',
-  startPurchase: 'Empezá tu compra en Changuito',
-  another: 'Jugar otro pasillo',
-  watchRival: 'Ver la jugada de Don Changuito',
+  another: 'Jugar otra vez',
+  goShop: 'Ir a comprar',
   youScore: (n: number) => `Vos: ${n} pts`,
   rivalScore: (n: number) => `Don Changuito: ${n} pts`,
   pts: (n: number) => `${n} pts`,
@@ -41,7 +49,6 @@ export const gameCopy = {
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   },
   askSentence: (name: string) => `Quiero comprar ${name}.`,
-  replayNote: 'La jugada de Don Changuito queda en este pasillo.',
   openFail: 'No se pudo abrir la góndola. Probá de nuevo.',
   saveFail: 'No se pudo guardar la corrida. Así no se abre el premio.',
   watchMissing: 'Esta corrida no está.',
@@ -50,4 +57,7 @@ export const gameCopy = {
   behind: 'Don Changuito quedó adelante.',
 };
 
-export const LAUNCHER_LABEL = 'Jugá los 60 segundos';
+export const LAUNCHER_LABEL = 'Jugá ahora';
+
+/** Standalone page: the shop where the cart gets built. */
+export const SHOP_URL = 'https://sol.changuito.me/';

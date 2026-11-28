@@ -19,7 +19,8 @@ const config: NextConfig = {
     const csp = security.filter((header) => header.key === 'Content-Security-Policy');
     const rest = security.filter((header) => header.key !== 'Content-Security-Policy');
     return [
-      { source: '/:path*', headers: rest },
+      // Every path except the game's own pages, which carry their own set below.
+      { source: '/((?!game(?:/|$)).*)', headers: rest },
       {
         source: '/:path*',
         headers: csp,

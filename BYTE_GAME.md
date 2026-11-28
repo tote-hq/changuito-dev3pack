@@ -1,6 +1,6 @@
-# Los 60 segundos del Changuito
+# Jugá vs. un Changuito de IA
 
-You push a cart down one aisle for 60 seconds. Beat Don Changuito, the replay of the best finished run on this same seed. Entry is free. There is no charge to start a run.
+You push a cart down one aisle for one minute. Beat Don Changuito, the replay of the best finished run on this same seed. Entry is free. There is no charge to start a run.
 
 One POST to start opens the run and returns the full state, plus apiKey and gameId. Every later response is that same complete state. The aisle does not move while you think. Nothing happens until move.
 
@@ -16,9 +16,9 @@ Prefer a product in a safe lane. A crash wipes the score, so a sure empty beats 
 
 ```json
 {
-  "name": "Los 60 segundos del Changuito",
+  "name": "Jugá vs. un Changuito de IA",
   "api": {
-    "baseUrl": "https://sol.changuito.me",
+    "baseUrl": "https://changuito-sol.changuito.workers.dev",
     "start": {
       "method": "POST",
       "path": "/api/game/start",
@@ -54,8 +54,8 @@ Prefer a product in a safe lane. A crash wipes the score, so a sure empty beats 
       "win": { "path": "beatRival", "equals": [true] },
       "score": { "path": "score", "label": "pts" }
     },
-    "watchUrl": "https://sol.changuito.me/game/watch/{{gameId}}",
-    "playUrl": "https://sol.changuito.me/game"
+    "watchUrl": "https://changuito-sol.changuito.workers.dev/game/watch/{{gameId}}",
+    "playUrl": "https://changuito-sol.changuito.workers.dev/game"
   }
 }
 ```

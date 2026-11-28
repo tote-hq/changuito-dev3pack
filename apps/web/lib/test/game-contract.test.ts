@@ -5,11 +5,19 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { GAME_ASSETS } from '../game/assets.ts';
-import { gameCopy } from '../game/copy.ts';
+import { gameCopy, LAUNCHER_LABEL, SHOP_URL } from '../game/copy.ts';
+import { GAME_PUBLIC_ORIGIN, isGameOnlyHost, isGamePublicPath } from '../game/host.ts';
+import { GAME_TITLE } from '../game/title.ts';
 import { PRIZE_HARD_CAP_ARS, PRIZE_LIST_MAX_ARS } from '../game/constants.ts';
 import { isLegalPrize, prizeFor, prizeListProblems, PRIZES, type Prize } from '../game/prizes.ts';
 import { gamePersistEnabled } from '../game/persist.ts';
-import { GAME_FRAME_ANCESTORS, appContentSecurityPolicy, gameSecurityHeaders } from '../security-headers.ts';
+import { GAME_FRAME_ANCESTORS, appContentSecurityPolicy, appSecurityHeaders, gameSecurityHeaders } from '../security-headers.ts';
+
+function appSecurityHeadersHasFrameDeny(): boolean {
+  return appSecurityHeaders('production', { ga: '', meta: '', clarity: '', posthog: false }).some(
+    (header) => header.key === 'X-Frame-Options' && header.value === 'DENY',
+  );
+}
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const repo = fileURLToPath(new URL('../../../..', import.meta.url));
@@ -52,13 +60,54 @@ describe('prizes', () => {
   });
 });
 
+describe('title and result screen', () => {
+  it('keeps yellow off the backgrounds of the result screen and every text pair at AA', () => {
+    const css = readFileSync(join(root, 'app/game/theme.css'), 'utf8');
+    const section = css.slice(css.indexOf('/* Result screen'), css.indexOf('@keyframes result-rise'));
+    assert.ok(section.length > 500);
+    // Yellow is a rim or a ring (box-shadow, border), never a background behind words.
+    assert.doesNotMatch(section, /background(-color)?:\s*(var\(--sunflower\)|#F4B942|#FFF6DF)/i);
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    const pairs: [string, string, number][] = [
+      ['#2A1A14', '#FFFFFF', 4.5],
+      ['#6B5A50', '#FFFFFF', 4.5],
+      ['#6B5A50', '#FAFAF7', 4.5],
+      ['#4E6A48', '#FFFFFF', 4.5],
+      ['#FAFAF7', '#2A1A14', 4.5],
+      ['#2A1A14', '#E07A5F', 4.5],
+      ['#2A1A14', '#FAFAF7', 3],
+    ];
+    for (const [fg, bg, min] of pairs) assert.ok(ratio(fg, bg) >= min, `${fg} on ${bg}`);
+  });
+
+  it('keeps the visible title in one constant and no 60 segundos in the visible words', () => {
+    assert.equal(gameCopy.title, GAME_TITLE);
+    const visible = [GAME_TITLE, LAUNCHER_LABEL, ...Object.values(gameCopy).filter((v) => typeof v === 'string')].join(' ');
+    assert.doesNotMatch(visible, /60 segundos|60 s\b/i);
+    const layout = readFileSync(join(root, 'app/game/layout.tsx'), 'utf8');
+    assert.match(layout, /title: GAME_TITLE/);
+  });
+
+  it('has a plain Ir a comprar call to action and no replay button', () => {
+    assert.equal(gameCopy.goShop, 'Ir a comprar');
+    assert.equal(gameCopy.another, 'Jugar otra vez');
+    assert.match(SHOP_URL, /^https:\/\/sol\.changuito\.me\//);
+    assert.equal('watchRival' in gameCopy, false);
+    assert.equal('replayNote' in gameCopy, false);
+    const runner = readFileSync(join(root, 'components/game/Runner.tsx'), 'utf8');
+    assert.match(runner, /event: 'go-shop'/);
+  });
+});
+
 describe('shopper words and art slots', () => {
   it('uses voseo and keeps the banned pose and the banned words out of the minute', () => {
-    assert.equal(gameCopy.play, 'Jugá ahora (60 s)');
+    assert.equal(gameCopy.play, 'Jugá ahora');
     assert.match(gameCopy.crashNote, /chocás/);
     assert.match(gameCopy.crashNote, /volvés/);
     assert.equal(gameCopy.badge, 'Vos vs. Don Changuito');
-    assert.equal(gameCopy.startPurchase, 'Empezá tu compra en Changuito');
     assert.doesNotMatch(`${gameCopy.lead} ${gameCopy.crashNote} ${gameCopy.pick}`, /puedes|tienes|tú/);
     const files = [
       ...textFiles(join(root, 'lib/game')),
@@ -70,7 +119,8 @@ describe('shopper words and art slots', () => {
     ];
     const banned = /\u2014|\u2013|\bByte Arena\b|\bAI\b|\bIA\b|mascota-exito/i;
     for (const file of files) {
-      assert.doesNotMatch(readFileSync(file, 'utf8'), banned, file);
+      // The chosen title says IA on purpose. Everything else stays free of it.
+      assert.doesNotMatch(readFileSync(file, 'utf8').split(GAME_TITLE).join(''), banned, file);
     }
   });
 
@@ -98,10 +148,32 @@ describe('framing and the contract', () => {
     const game = gameSecurityHeaders('production', none).find((header) => header.key === 'Content-Security-Policy')?.value ?? '';
     assert.match(game, new RegExp(`frame-ancestors ${GAME_FRAME_ANCESTORS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.doesNotMatch(game, /frame-ancestors 'none'/);
+    // frame-ancestors names every Byte Arena origin, and no X-Frame-Options contradicts it.
+    for (const origin of ['https://app.bytearena.fun', 'https://bytearena.fun', 'https://www.bytearena.fun']) {
+      assert.match(game, new RegExp(`frame-ancestors[^;]*${origin.replace(/\./g, '\\.')}`));
+    }
     assert.equal(
-      gameSecurityHeaders('production', none).find((header) => header.key === 'X-Frame-Options')?.value,
-      'SAMEORIGIN',
+      gameSecurityHeaders('production', none).some((header) => header.key === 'X-Frame-Options'),
+      false,
     );
+    assert.equal(appSecurityHeadersHasFrameDeny(), true);
+  });
+
+  it('serves only the game on the workers.dev host Byte Arena reaches', () => {
+    assert.equal(isGameOnlyHost('changuito-sol.changuito.workers.dev'), true);
+    assert.equal(isGameOnlyHost('sol.changuito.me'), false);
+    assert.equal(isGameOnlyHost('app.changuito.me'), false);
+    assert.match(GAME_PUBLIC_ORIGIN, /^https:\/\/[a-z0-9-]+\.changuito\.workers\.dev$/);
+    for (const path of ['/BYTE_GAME.md', '/api/game/start', '/api/game/move', '/game', '/game/watch/g_1', '/game/assets/wordmark.png']) {
+      assert.equal(isGamePublicPath(path), true, path);
+    }
+    for (const path of ['/', '/api/chat', '/api/checkout/events', '/api/gamer', '/gamer', '/admin', '/api/human']) {
+      assert.equal(isGamePublicPath(path), false, path);
+    }
+    const middleware = readFileSync(join(root, 'middleware.ts'), 'utf8');
+    assert.match(middleware, /isGameOnlyHost\(req\.nextUrl\.hostname\)/);
+    const config = readFileSync(join(root, 'next.config.ts'), 'utf8');
+    assert.match(config, /source: '\/\(\(\?!game\(\?:\/\|\$\)\)\.\*\)'/);
   });
 
   it('keeps espresso text on the aisle colors at AA', () => {
@@ -136,8 +208,10 @@ describe('framing and the contract', () => {
         playUrl: string;
       };
     };
-    assert.equal(doc.name, 'Los 60 segundos del Changuito');
-    assert.equal(doc.api.baseUrl, 'https://sol.changuito.me');
+    assert.equal(doc.name, GAME_TITLE);
+    assert.equal(text.split('\n')[0], `# ${GAME_TITLE}`);
+    assert.equal(readFileSync(join(root, 'public/BYTE_GAME.md'), 'utf8'), text);
+    assert.equal(doc.api.baseUrl, GAME_PUBLIC_ORIGIN);
     assert.equal(doc.api.start.method, 'POST');
     assert.equal(doc.api.start.path, '/api/game/start');
     assert.equal(doc.api.start.save.apiKey, 'apiKey');
@@ -151,8 +225,8 @@ describe('framing and the contract', () => {
     assert.deepEqual(doc.api.result.win, { path: 'beatRival', equals: [true] });
     assert.equal(doc.api.result.score.path, 'score');
     assert.equal(doc.api.result.score.label, 'pts');
-    assert.match(doc.api.watchUrl, /https:\/\/sol\.changuito\.me\/game\/watch\/\{\{gameId\}\}/);
-    assert.equal(doc.api.playUrl, 'https://sol.changuito.me/game');
+    assert.equal(doc.api.watchUrl, `${GAME_PUBLIC_ORIGIN}/game/watch/{{gameId}}`);
+    assert.equal(doc.api.playUrl, `${GAME_PUBLIC_ORIGIN}/game`);
     assert.equal(text.includes('localhost'), false);
     assert.match(text, /Entry is free/);
     assert.match(text, /Don Changuito/);

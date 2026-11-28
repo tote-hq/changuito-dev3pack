@@ -42,7 +42,7 @@ export function GameLauncher() {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (!isGameParentMessage(event.data)) return;
-      if (event.data.prize && (event.data.event === 'finished' || event.data.event === 'ask')) {
+      if (event.data.prize && (event.data.event === 'finished' || event.data.event === 'ask' || event.data.event === 'go-shop')) {
         prizeName.current = event.data.prize.name;
       }
       if (event.data.event === 'ask' && event.data.prize) {
@@ -54,7 +54,7 @@ export function GameLauncher() {
         setOpen(false);
         return;
       }
-      if (event.data.event === 'close') {
+      if (event.data.event === 'close' || event.data.event === 'go-shop') {
         if (pendingCart.current) finishCart();
         else setOpen(false);
       }
