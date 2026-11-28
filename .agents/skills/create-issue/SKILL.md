@@ -10,7 +10,7 @@ description: >-
 
 # Create an issue
 
-The chat that receives the requirement coordinates. It does not invent the contract and it does not start the `implementation` skill in the same turn.
+The main chat follows the `delegate` skill. It launches one background subagent to run this skill and stays free. That subagent does not invent the contract and does not start the `implementation` skill.
 
 Claude CLI is the only author of the questions and of the issue text. The TDD is that text. The coordinator carries the questions to the user and, once Claude is done, creates the GitHub issue. It does not commit a TDD file.
 

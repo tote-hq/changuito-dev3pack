@@ -10,7 +10,7 @@ description: >-
 
 # Implementation
 
-The chat that receives the issue coordinates. It does not write the product code. It launches two agents and carries messages between them until the reviewer accepts.
+The main chat follows the `delegate` skill. It launches the builder in the background and stays free. When the builder finishes, it launches the reviewer in the background. It does not write the product code and it does not wait on either agent.
 
 This is not the Orca workflow. Orca stays the path for `tote-hq/stellar` and `tote-hq/changuito-tasks`.
 
