@@ -145,7 +145,7 @@ test('unknown ramp statuses are not shown', () => {
 
 test('the worker sends the bearer and returns no token', async () => {
   let auth = '';
-  const client = rampFromEnv({ SANDBOX_RAMP_TOKEN: 'sec_testnet_hidden' }, async (_url, init) => {
+  const client = rampFromEnv({ NODE_ENV: 'test', SANDBOX_RAMP_TOKEN: 'sec_testnet_hidden' }, async (_url, init) => {
     auth = String((init?.headers as Record<string, string>).authorization);
     return new Response(JSON.stringify({ usdc: 1.5 }), { status: 200 });
   });
@@ -157,7 +157,7 @@ test('the worker sends the bearer and returns no token', async () => {
 
 test('a missing token does not call the ramp', async () => {
   let called = 0;
-  const client = rampFromEnv({}, async () => {
+  const client = rampFromEnv({ NODE_ENV: 'test' }, async () => {
     called += 1;
     return new Response('{}');
   });
