@@ -21,7 +21,6 @@ export const gameCopy = {
   callGrab: (n: number) => `Sumá +${n}`,
   callClear: 'Este carril está libre.',
   gathered: 'Juntaste',
-  crashKept: 'Esto es lo que juntaste. El choque lo deja en 0.',
   youTag: 'Vos',
   rivalTag: 'Don Changuito',
   won: 'Ganaste',
@@ -49,7 +48,6 @@ export const gameCopy = {
   watching: 'Estás mirando la corrida.',
   loading: 'Abriendo la góndola.',
   behind: 'Don Changuito quedó adelante.',
-  crash: 'Chocaste. Los puntos volvieron a cero.',
 };
 
 export const LAUNCHER_LABEL = 'Jugá los 60 segundos';

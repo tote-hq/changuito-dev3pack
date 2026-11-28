@@ -556,7 +556,7 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
         return;
       }
       setPhase('over');
-      setLive(next.status === 'crashed' ? gameCopy.crash : next.score > (tapeRef.current ? replayScore(tapeRef.current) : -1) ? gameCopy.winBadge : gameCopy.behind);
+      setLive(next.status === 'crashed' ? gameCopy.gathered : next.score > (tapeRef.current ? replayScore(tapeRef.current) : -1) ? gameCopy.winBadge : gameCopy.behind);
       void finish(next);
     };
     timer = window.setTimeout(tick, STEP_MS);
@@ -749,13 +749,13 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
               alt={won ? 'Changuito y el monito festejando' : ''}
               data-testid="game-win-art"
             />
-            {won ? <div className="win-badge">{gameCopy.winBadge}</div> : <div className="win-badge">{view.status === 'crashed' ? gameCopy.crash : gameCopy.behind}</div>}
+            {won ? <div className="win-badge">{gameCopy.winBadge}</div> : view.status === 'crashed' ? null : <div className="win-badge">{gameCopy.behind}</div>}
           </div>
           <div className="compare">
             <div className={won ? 'compare-card winner' : 'compare-card'}>
               <div className="who">{gameCopy.youTag}</div>
               <div className="pts" data-testid="game-score">{gameCopy.pts(view.status === 'crashed' ? view.gathered : view.score)}</div>
-              {won ? <div className="winner-flag">{gameCopy.won}</div> : <div className="aisle-mini">{view.status === 'crashed' ? gameCopy.crashKept : gameCopy.gathered}</div>}
+              {won ? <div className="winner-flag">{gameCopy.won}</div> : <div className="aisle-mini">{gameCopy.gathered}</div>}
             </div>
             <div className="compare-card">
               <div className="who">{gameCopy.rivalTag}</div>
