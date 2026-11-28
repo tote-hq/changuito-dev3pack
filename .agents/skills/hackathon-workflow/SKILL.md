@@ -1,6 +1,6 @@
 ---
 name: hackathon-workflow
-description: Hackathon shipping defaults for this repo. Use when starting a feature, opening a PR, writing comments or docs, recording a demo, choosing a chain, creating wallets or ramps, or deploying. Covers Solana devnet, the Pollar SDK, feature-branch pull requests to main, Cloudflare Workers plus Supabase, and English for every public artifact (text, voice, audio, video).
+description: Hackathon shipping defaults for this repo. Use when starting a feature, opening a PR, writing comments or docs, recording a demo, choosing a chain, creating wallets or ramps, or deploying. Covers Solana devnet, the Pollar SDK, feature-branch pull requests to main, Cloudflare Workers plus Supabase, and English for every public artifact (text, voice, audio, video). A new requirement uses the create-issue skill. Implementing an issue uses the implementation skill (Grok builds, Claude reviews until ACCEPT).
 ---
 
 # Hackathon workflow
@@ -17,6 +17,14 @@ Shipping a working devnet demo comes before production hardening (KYC, rate limi
 - Deploy and data: Cloudflare Workers and Supabase. Debug those with the `integrators` skill.
 - Secrets stay in the host env. Never commit API keys, treasury keys, or service-role keys.
 - A balance that spends money moves only after the payment provider reports the payment approved, read with the server token. Do not add a browser call that marks a request paid.
+
+## Creating an issue
+
+Follow the `create-issue` skill. Claude CLI asks until it has no questions left. Each question has options and one recommendation. The TDD is the issue description. A UI section goes in that same description when a screen changes. Do not open a pull request whose only change is the TDD.
+
+## Implementing an issue
+
+Follow the `implementation` skill. Two agents: Grok builds, Claude reviews against the issue and the TDD, and they continue until Claude's first line is `ACCEPT`. This skill still owns the branch, the language, and the deploy defaults.
 
 ## Pull request
 
