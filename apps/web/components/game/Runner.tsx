@@ -33,9 +33,17 @@ interface GameView {
   score: number;
   beatRival: boolean;
   ahead: AheadRow[];
+  lastPickup: { points: number } | null;
   rival: { present: boolean; lane: number | null; score: number; finalScore: number };
   apiKey?: string;
   replay?: string[];
+}
+
+function pickupOf(json: Record<string, unknown>): { points: number } | null {
+  const raw = json.lastPickup;
+  if (!raw || typeof raw !== 'object') return null;
+  const points = (raw as { points?: unknown }).points;
+  return typeof points === 'number' && points > 0 ? { points } : null;
 }
 
 function asView(json: Record<string, unknown>): GameView {
@@ -50,6 +58,7 @@ function asView(json: Record<string, unknown>): GameView {
     score: Number(json.score ?? 0),
     beatRival: json.beatRival === true,
     ahead: Array.isArray(json.ahead) ? (json.ahead as AheadRow[]) : [],
+    lastPickup: pickupOf(json),
     rival: {
       present: rival.present === true,
       lane: typeof rival.lane === 'number' ? rival.lane : null,
@@ -79,6 +88,36 @@ function useScale(): number {
     return () => window.removeEventListener('resize', apply);
   }, []);
   return scale;
+}
+
+/** 0 at the start of a step, 1 as the next one arrives. The world uses it to slide instead of jumping. */
+function useRoll(step: number, playing: boolean, reduced: boolean): number {
+  const start = useRef(0);
+  const [roll, setRoll] = useState(0);
+  const [clock, setClock] = useState(step);
+  if (playing && !reduced && clock !== step) {
+    start.current = performance.now();
+    setClock(step);
+    setRoll(0);
+  }
+  useEffect(() => {
+    if (!playing || reduced) return;
+    start.current = performance.now();
+    let frame = 0;
+    let alive = true;
+    const loop = (now: number) => {
+      if (!alive) return;
+      setRoll(Math.min(1, (now - start.current) / STEP_MS));
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [step, playing, reduced]);
+  if (!playing || reduced) return 0;
+  return roll;
 }
 
 function useReducedMotion(): boolean {
@@ -254,29 +293,26 @@ function Floor() {
       <line x1="395" y1="8" x2="330" y2="640" stroke="#2A1A14" strokeOpacity="0.14" strokeWidth="3" />
       <line x1="500" y1="8" x2="500" y2="640" stroke="#F4B942" strokeOpacity="0.55" strokeWidth="5" />
       <line x1="605" y1="8" x2="670" y2="640" stroke="#2A1A14" strokeOpacity="0.14" strokeWidth="3" />
-      <g stroke="#2A1A14" strokeOpacity="0.22" strokeLinecap="round">
-        <line x1="500" y1="70" x2="500" y2="88" strokeWidth="3" />
-        <line x1="500" y1="115" x2="500" y2="138" strokeWidth="3.4" />
-        <line x1="500" y1="170" x2="500" y2="198" strokeWidth="3.8" />
-        <line x1="500" y1="235" x2="500" y2="270" strokeWidth="4.2" />
-        <line x1="500" y1="310" x2="500" y2="350" strokeWidth="4.6" />
-      </g>
     </svg>
   );
 }
 
 function spot(lane: number, distance: number): CSSProperties {
-  const t = Math.min(Math.max(distance - 1, 0), 5) / 5;
-  const spread = 16 - t * 6;
+  const d = Math.max(distance, 0);
+  const far = Math.min(Math.max(d - 1, 0), 5) / 5;
+  const close = Math.min(Math.max(1 - d, 0), 1);
+  const spread = 16 - far * 6 + close * 10;
   const x = 50 + (lane - 1) * spread;
-  const y = 52 - t * 44;
-  const scale = (1 - t * 0.3).toFixed(3);
+  const y = 52 - far * 44 + close * 36;
+  const scale = (1 - far * 0.3 + close * 0.2).toFixed(3);
+  const opacity = d < 0.4 ? Math.max(0, d / 0.4) : 1;
   return {
     left: `${x}%`,
     top: `${y}%`,
     transform: `translateX(-50%) scale(${scale})`,
     transformOrigin: 'center bottom',
-    zIndex: 4 + Math.round((1 - t) * 3),
+    opacity,
+    zIndex: 4 + Math.round((1 - far) * 4),
   };
 }
 
@@ -310,6 +346,9 @@ function Shell({ scale, screen, children }: { scale: number; screen: string; chi
 function Aisle({
   view,
   aimLane,
+  roll,
+  rolling,
+  lean,
   reduced,
   interactive,
   onLeft,
@@ -322,6 +361,9 @@ function Aisle({
 }: {
   view: GameView;
   aimLane: number;
+  roll: number;
+  rolling: boolean;
+  lean: '' | 'left' | 'right';
   reduced: boolean;
   interactive: boolean;
   onLeft: () => void;
@@ -333,6 +375,7 @@ function Aisle({
   onTouchEnd: (event: ReactTouchEvent<HTMLDivElement>) => void;
 }) {
   const sprite = reduced ? GAME_ASSETS.playerIdle : GAME_ASSETS.player;
+  const playerClass = lean === 'left' ? 'actor player lean-left' : lean === 'right' ? 'actor player lean-right' : 'actor player';
   return (
     <>
       <div className="hud">
@@ -344,7 +387,7 @@ function Aisle({
         <span className="aisle-tag">{gameCopy.aisle(aisleNumber(view.seed))}</span>
       </div>
       <div
-        className="aisle"
+        className={rolling ? 'aisle is-rolling' : 'aisle'}
         role="group"
         aria-label={gameCopy.aisle(aisleNumber(view.seed))}
         data-testid="game-aisle"
@@ -354,23 +397,26 @@ function Aisle({
         onTouchEnd={onTouchEnd}
       >
         <Floor />
+        <div className="lane-dashes" aria-hidden="true" />
         <Shelf side="left" />
         <Shelf side="right" />
         {view.ahead.map((row) =>
           row.lanes.map((cell) => {
             if (cell.kind === 'empty') return null;
-            const style = spot(cell.lane, row.distance);
+            const along = rolling ? row.distance - roll : row.distance;
+            const style = spot(cell.lane, along);
+            const mark = view.step + row.distance;
             if (cell.kind === 'product') {
               return (
-                <div className="collect" style={style} key={`p-${view.step + row.distance}-${cell.lane}`} data-kind="product" data-lane={cell.lane} data-distance={row.distance} data-points={cell.points ?? 0}>
-                  <span className="pop">+25</span>
+                <div className="collect" style={style} key={`p-${mark}-${cell.lane}`} data-kind="product" data-lane={cell.lane} data-distance={row.distance} data-points={cell.points ?? 0}>
+                  <span className="pop">+{cell.points ?? 0}</span>
                   <ItemIcon name={cell.name} />
                 </div>
               );
             }
             return (
-              <div className="obstacle" style={style} key={`o-${view.step + row.distance}-${cell.lane}`} data-kind="obstacle" data-lane={cell.lane} data-distance={row.distance}>
-                <ObstacleGraphic variant={row.distance + cell.lane} />
+              <div className="obstacle" style={style} key={`o-${mark}-${cell.lane}`} data-kind="obstacle" data-lane={cell.lane} data-distance={row.distance}>
+                <ObstacleGraphic variant={mark + cell.lane} />
               </div>
             );
           }),
@@ -382,8 +428,9 @@ function Aisle({
             <span className="ghost-dash" />
           </div>
         ) : null}
-        <div className="actor player" style={{ left: laneLeft(aimLane, false) }}>
+        <div className={playerClass} style={{ left: laneLeft(aimLane, false) }}>
           <span className="tag">{gameCopy.youTag}</span>
+          {view.lastPickup && rolling ? <span className="pickup-float" key={view.step}>+{view.lastPickup.points}</span> : null}
           <img className="sprite" src={sprite} alt="" />
           <span className="ring" />
         </div>
@@ -412,7 +459,10 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<'intro' | 'loading' | 'playing' | 'over' | 'error'>('intro');
   const [aimLane, setAimLane] = useState(1);
+  const [lean, setLean] = useState<'' | 'left' | 'right'>('');
+  const leanTimer = useRef(0);
   const [view, setView] = useState<GameView | null>(null);
+  const roll = useRoll(view?.step ?? 0, phase === 'playing', reduced);
   const [verified, setVerified] = useState(false);
   const [category, setCategory] = useState<PrizeCategoryId>('yerba');
   const [previewSeed, setPreviewSeed] = useState(seed ?? '');
@@ -589,6 +639,11 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
     const target = Math.max(0, Math.min(2, run.lane + delta));
     queued.current = target < run.lane ? 'left' : target > run.lane ? 'right' : 'stay';
     setAimLane(target);
+    if (dir === 'left' || dir === 'right') {
+      setLean(dir);
+      window.clearTimeout(leanTimer.current);
+      leanTimer.current = window.setTimeout(() => setLean(''), 320);
+    }
   }
 
   function close() {
@@ -635,6 +690,9 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
             <Aisle
               view={view}
               aimLane={aimLane}
+              roll={roll}
+              rolling={phase === 'playing' && !reduced}
+              lean={lean}
               reduced={reduced}
               interactive
               onLeft={() => shift('left')}
@@ -783,6 +841,7 @@ export function WatchRunner({ gameId }: { gameId: string }) {
   const reduced = useReducedMotion();
   const [view, setView] = useState<GameView | null>(null);
   const [missing, setMissing] = useState(false);
+  const roll = useRoll(view?.step ?? 0, view?.status === 'playing', reduced);
 
   useEffect(() => {
     let stopped = false;
@@ -821,6 +880,9 @@ export function WatchRunner({ gameId }: { gameId: string }) {
           <Aisle
             view={view}
             aimLane={view.lane}
+            roll={roll}
+            rolling={view.status === 'playing' && !reduced}
+            lean=""
             reduced={reduced}
             interactive={false}
             onLeft={() => {}}
