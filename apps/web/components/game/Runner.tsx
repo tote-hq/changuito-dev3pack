@@ -497,6 +497,20 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
   const metaRef = useRef({ gameId: '', seed: seed ?? '', apiKey: '' });
 
   useEffect(() => {
+    if (!embed) return;
+    postGameMessage({
+      type: 'changuito:game',
+      event: 'ready',
+      verified: false,
+      gameId: '',
+      seed: seed ?? '',
+      score: 0,
+      status: 'playing',
+      prize: null,
+    });
+  }, [embed, seed]);
+
+  useEffect(() => {
     const query = seed ? `?seed=${encodeURIComponent(seed)}` : '';
     let stop = false;
     void fetch(`/api/game/ghost${query}`, { headers: { accept: 'application/json' } })

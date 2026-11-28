@@ -133,6 +133,7 @@ describe('framing and the contract', () => {
         finish: { path: string; equals: string[] };
         result: { win: { path: string; equals: boolean[] }; score: { path: string; label: string } };
         watchUrl: string;
+        playUrl: string;
       };
     };
     assert.equal(doc.name, 'Los 60 segundos del Changuito');
@@ -151,10 +152,15 @@ describe('framing and the contract', () => {
     assert.equal(doc.api.result.score.path, 'score');
     assert.equal(doc.api.result.score.label, 'pts');
     assert.match(doc.api.watchUrl, /https:\/\/app\.changuito\.me\/game\/watch\/\{\{gameId\}\}/);
+    assert.equal(doc.api.playUrl, 'https://app.changuito.me/game');
     assert.equal(text.includes('localhost'), false);
+    assert.match(text, /Entry is free/);
+    assert.match(text, /Don Changuito/);
     const prose = text.slice(0, text.indexOf('```json'));
-    assert.ok(prose.length < 4000);
+    assert.ok(prose.length < 2000);
     assert.ok(prose.length > 400);
+    const served = readFileSync(join(root, 'public/BYTE_GAME.md'), 'utf8');
+    assert.equal(served, text);
   });
 
   it('does not open the database outside production', () => {

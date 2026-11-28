@@ -19,7 +19,7 @@ import {
   type Chain,
 } from '../lib/retailer-choice.ts';
 import { RETAILER_NAMES } from '../lib/retailers.ts';
-import { GAME_ASK_EVENT } from '../lib/game/messages.ts';
+import { GAME_ASK_EVENT, GAME_BEFORE_CART_EVENT, GAME_CART_READY_EVENT } from '../lib/game/messages.ts';
 import { errorCode, track, trackLoginStart } from '../lib/analytics';
 import type { ChatImage } from '../lib/chat-image.ts';
 import { canRetry, searchRowAt, type Block, type CardAddOutcome, type ChatState } from '../lib/chat-state';
@@ -565,8 +565,17 @@ function ChatCore({
       setDraft(text);
       composer.current?.focus();
     };
+    const onCartReady = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text?.trim();
+      if (!text) return;
+      submitRef.current(text);
+    };
     window.addEventListener(GAME_ASK_EVENT, onAsk);
-    return () => window.removeEventListener(GAME_ASK_EVENT, onAsk);
+    window.addEventListener(GAME_CART_READY_EVENT, onCartReady);
+    return () => {
+      window.removeEventListener(GAME_ASK_EVENT, onAsk);
+      window.removeEventListener(GAME_CART_READY_EVENT, onCartReady);
+    };
   }, []);
 
   const takePhoto = async (list: FileList | File | null) => {
@@ -831,7 +840,8 @@ function ChatCore({
                   setSwitchAsk({ from: current.retailer, to: next });
                   return;
                 }
-                submit(kind === 'choose' ? choiceMessage(next) : buildCartMessage(next));
+                if (kind === 'choose') submit(choiceMessage(next));
+                else window.dispatchEvent(new CustomEvent(GAME_BEFORE_CART_EVENT, { detail: { text: buildCartMessage(next) } }));
               };
               return (
                 <SearchCompareCard
@@ -958,9 +968,10 @@ function ChatCore({
                   ? `${copy.buildCart}, ${RETAILER_NAMES[buildChain]}`
                   : undefined
               }
-              onClick={() =>
-                submit(buildOffer === 'search' && buildChain ? buildCartMessage(buildChain) : copy.buildCartAsk)
-              }
+              onClick={() => {
+                const text = buildOffer === 'search' && buildChain ? buildCartMessage(buildChain) : copy.buildCartAsk;
+                window.dispatchEvent(new CustomEvent(GAME_BEFORE_CART_EVENT, { detail: { text } }));
+              }}
             >
               {copy.buildCart}
             </button>

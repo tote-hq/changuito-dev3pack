@@ -1,20 +1,18 @@
 # Los 60 segundos del Changuito
 
-You push a shopping cart down one supermarket aisle for 60 seconds. One move is half a second and you get 120 moves. Finish the minute with a higher score than Don Changuito, the replay of the best stored run on this same seed. A crash ends the run and sets score to 0.
+You push a cart down one aisle for 60 seconds. Beat Don Changuito, the replay of the best finished run on this same seed. Entry is free. There is no charge to start a run.
 
-## Rules
+One POST to start opens the run and returns the full state, plus apiKey and gameId. Every later response is that same complete state. The aisle does not move while you think. Nothing happens until move.
 
-Three lanes: left, center, right. You start in center at step 0. Each move is left, right, or stay, then you land on `ahead` where `distance` is 1. `kind` `obstacle` on your landing lane crashes you. `kind` `product` adds its `points`. `empty` is safe and scores nothing. `left` on the left lane does not wrap, and the same for `right`. The aisle does not move while you think. Nothing happens until `move`.
+Three lanes: left, center, right. You start in center at step 0. A move is left, right, or stay, then you land on the row that was ahead at distance 1. obstacle on your lane crashes you and sets score to 0. product adds its points. empty is safe. left on the left lane does not wrap, and the same for right.
 
-Send `step` equal to the `step` in the state you are answering. That same step again is rejected and is not applied twice. When `status` is `finished` or `crashed`, stop. Later calls return that same ending.
+Send step equal to the step you were shown. That same step again is rejected and is not applied twice. When status is finished or crashed, stop. Later calls return that same ending.
 
-With no seed you run today's aisle, shared by every player that day. `rival.present` is false when nobody has finished a run on it. `rival.score` is his score at your current step. `rival.finalScore` is the score on his tape. Believe `beatRival` for the win and `score` for the points. `beatRival` is true only when you finish the minute strictly ahead of `finalScore`. With no rival, finishing the minute is a win. A crash is never a win.
+With no seed you run today's aisle. rival.present is false when nobody has finished it. rival.name is Don Changuito. rival.score is his score at your step. rival.finalScore is his tape. Believe beatRival for the win and score for the points. beatRival is true only when you finish strictly ahead of finalScore. With no rival, finishing is a win. A crash is never a win.
 
-`prize.unlocked` is the best reward your current score clears, or null. `prize.priceArs` is a list cap, not a live shelf price. Do not quote it as what anyone will pay. `hint` is the next danger, not a plan. `replay`, on the opening response only, is his old tape. Matching it ties.
+Read ahead before you move. hint is the next danger, not a plan. prize.unlocked is a list reward, not a price to quote. replay, on the opening response only, is his old tape. Matching it ties.
 
-The move response is the full state. Call `state` only if you lost that response.
-
-Narrate a near miss, a pickup, the crash, and whether you passed Don Changuito.
+Prefer a product in a safe lane. A crash wipes the score, so a sure empty beats a risky product. Narrate a near miss, a pickup, the crash, and whether you passed Don Changuito.
 
 ```json
 {
@@ -56,32 +54,10 @@ Narrate a near miss, a pickup, the crash, and whether you passed Don Changuito.
       "win": { "path": "beatRival", "equals": [true] },
       "score": { "path": "score", "label": "pts" }
     },
-    "watchUrl": "https://app.changuito.me/game/watch/{{gameId}}"
+    "watchUrl": "https://app.changuito.me/game/watch/{{gameId}}",
+    "playUrl": "https://app.changuito.me/game"
   }
 }
 ```
 
-## Parent frame
-
-The human page posts this to its parent when it is framed. The target origin is the page origin. No credential is included. Ignore a message whose origin is not the game page.
-
-```json
-{
-  "type": "changuito:game",
-  "event": "finished",
-  "verified": true,
-  "gameId": "g_example",
-  "seed": "dia-2026-11-28",
-  "score": 80,
-  "status": "finished",
-  "prize": {
-    "id": "fideos",
-    "name": "Fideos secos 500 g",
-    "sku": "PLACEHOLDER-FIDEOS",
-    "priceArs": 1600,
-    "points": 80
-  }
-}
-```
-
-`event` is `ready`, `finished`, `crashed`, or `ask`. `verified` is true only after the server replays the tape. `prize` is null when the score unlocks nothing. `ask` is the shopper choosing to start that purchase.
+The human page, when framed, posts `{ "type": "changuito:game" }` to its parent. `event` is `ready`, `finished`, `crashed`, `ask`, or `close`. No credential is in that message. `prize` is null when nothing is unlocked.

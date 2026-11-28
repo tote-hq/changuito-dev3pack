@@ -48,6 +48,14 @@ export async function middleware(req: NextRequest) {
     return res;
   }
 
+  // The agent manifest is a public document. Byte Arena fetches it with no browser.
+  if (path === '/BYTE_GAME.md' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const res = NextResponse.next();
+    res.headers.set('cache-control', 'public, max-age=300');
+    res.headers.set('content-type', 'text/markdown; charset=utf-8');
+    return res;
+  }
+
   // Public minute. No shopper session, open CORS. Every other API stays gated.
   if (isGameApi(path)) {
     if (req.method === 'OPTIONS') return new NextResponse(null, { status: 204, headers: GAME_CORS });
