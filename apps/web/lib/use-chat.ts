@@ -422,5 +422,45 @@ export function useChat(auth?: UseChatAuth) {
     }
   }, []);
 
-  return { state, send, retry, stop, loginRequired, clearLoginRequired, resume, reset, currentSessionId, addCard };
+  const currentSnapshot = useCallback(() => snapshot.current, []);
+
+  const rememberSnapshot = useCallback((next: typeof snapshot.current) => {
+    if (next) snapshot.current = next;
+  }, []);
+
+  /** A refunded Coto basket gets a new id. The old card stays in the thread. */
+  const reissueCart = useCallback(async () => {
+    if (inFlight.current || !sessionId.current) return;
+    try {
+      const res = await fetch('/api/custody/reissue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ sessionId: sessionId.current, snapshot: snapshot.current }),
+      });
+      const data = (await res.json().catch(() => null)) as CartAddReply | null;
+      if (!res.ok || !data || data.ok !== true) return;
+      const applied = applyCartAddReply(snapshot.current, true, data);
+      snapshot.current = applied.snapshot;
+      if (applied.result === 'added') setState(applied.apply);
+    } catch {
+      // The next turn reissues from the loop if this post did not land.
+    }
+  }, []);
+
+  return {
+    state,
+    send,
+    retry,
+    stop,
+    loginRequired,
+    clearLoginRequired,
+    resume,
+    reset,
+    currentSessionId,
+    currentSnapshot,
+    rememberSnapshot,
+    reissueCart,
+    addCard,
+  };
 }

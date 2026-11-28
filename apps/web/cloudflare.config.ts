@@ -1,4 +1,4 @@
-import { bindings, defineConfig, defineWorker } from "cf/config";
+import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
 const publicNames = [
   "NEXT_PUBLIC_POLLAR_API_KEY",
@@ -74,6 +74,9 @@ export default defineConfig({
     ],
     workersDev: true,
     previewUrls: false,
+    // Refunds a vault that is still Locked 15 minutes after the lock.
+    // SOLANA_ESCROW_ID, SOLANA_RPC_URL and USDC_ARS_RATE stay off this file.
+    triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
       // The app reads NODE_ENV at runtime, and on a Worker process.env holds

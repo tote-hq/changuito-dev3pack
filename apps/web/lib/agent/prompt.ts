@@ -110,6 +110,7 @@ what they wrote. A spoken message arrives as ordinary text; treat it as typed.
    the earlier link still works: the fresh card below your reply is the one
    with the right products, the right total and the link, and it is already
    there.
+   If add_to_cart or update_cart_item says the basket is locked, reply with exactly the sentence in that tool result and do not change the basket.
 7. Tell them they pay with USDC. Name the "Pagar" button only when the banner says pay button. When the banner says pay gate, say that payment is not open for this cart yet and point at the phrase on the card, without naming a button. Do not promise the button when the chat is read-only or already paid. Never
    mention blockchain, Stellar, Soroban, testnet, escrow, MCP, or Web3 in user-facing
    replies; the checkout explains the payment itself.
@@ -280,6 +281,7 @@ what they wrote. A spoken message arrives as ordinary text; treat it as typed.
    the earlier link still works: the fresh card below your reply is the one
    with the right products, the right total and the link, and it is already
    there.
+   If add_to_cart or update_cart_item says the basket is locked, reply with exactly the sentence in that tool result and do not change the basket.
 7. Tell them they pay with USDC. Name the "Pagar" button only when the banner says pay button. When the banner says pay gate, say that payment is not open for this cart yet and point at the phrase on the card, without naming a button. Do not promise the button when the chat is read-only or already paid. Never
    mention blockchain, Stellar, Soroban, testnet, escrow, MCP, or Web3 in user-facing
    replies; the checkout explains the payment itself.
@@ -432,6 +434,9 @@ export function payBanner(input: {
   dualCheckout?: boolean;
   lines?: ReadonlyArray<{ available: boolean; quantity: number }>;
   totalCentavos?: number;
+  /** Set only on Solana. Absent leaves today's banner. */
+  solana?: boolean;
+  custodyStatus?: string | null;
 }): 'button' | 'gate' | undefined {
   if (input.order !== 'coto' || input.retailer !== 'coto') return undefined;
   const payable =
@@ -439,7 +444,9 @@ export function payBanner(input: {
     input.dualCheckout !== true &&
     (input.lines ?? []).some((line) => line.available && line.quantity > 0) &&
     (input.totalCentavos ?? 0) > 0;
-  return payable ? 'button' : 'gate';
+  if (!payable) return 'gate';
+  if (input.solana === true && input.custodyStatus !== 'locked') return 'gate';
+  return 'button';
 }
 
 /** Shown before the first message. Three things worth trying, in the user's words. */

@@ -2,6 +2,8 @@ import { cotoPricer } from '@changuito/mcp/compare';
 
 import { newTurnState } from '@/lib/agent/loop';
 import { addCardToCart, parseCartAddBody } from '@/lib/cart-add';
+import { cartChangeBlocked } from '@/lib/custody';
+import { statusForCart } from '@/lib/custody-db';
 import { admitCotoRequest } from '@/lib/checkout/coto-admit';
 import { chatDualCompareEnabled, getRetailerSearch } from '@/lib/config';
 import { requireHuman } from '@/lib/human-gate';
@@ -51,6 +53,17 @@ export async function POST(req: Request): Promise<Response> {
       const stored = await turns.get(parsed.body.sessionId);
       const turn = stored ?? newTurnState();
       turn.cache.cotoPay = owner ? await admitCotoRequest(owner) : false;
+      if (parsed.body.chain === 'coto') {
+        const cartId = session.state.snapshot().carts.coto;
+        if (cartId) {
+          try {
+            const status = await statusForCart(cartId);
+            if (cartChangeBlocked(status)) return { ok: false as const, status: 409, error: 'cart_locked' };
+          } catch {
+            // A missing table must not block every click.
+          }
+        }
+      }
       const outcome = await addCardToCart({
         session,
         cache: turn.cache,

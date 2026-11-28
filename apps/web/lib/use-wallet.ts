@@ -52,6 +52,13 @@ export interface WalletState {
   signTransaction: (tx: Uint8Array) => Promise<Uint8Array>;
   /** Lock this quoted order. Resolves to the transaction hash. */
   openEscrow: (order: { orderId: string; amount: string; basketHash: string; timeoutSecs: number }) => Promise<string>;
+  /** The session's Solana adapter can sign a devnet transaction. */
+  canSignSolana?: boolean;
+  /**
+   * Sign a base64 Solana transaction and return the signed base64.
+   * The call does not broadcast.
+   */
+  signSolanaTransaction?: (transactionBase64: string) => Promise<string>;
 }
 
 const missing = async (): Promise<never> => {

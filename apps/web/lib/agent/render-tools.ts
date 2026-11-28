@@ -166,7 +166,7 @@ export function sealCartDraw(cache: RenderCache): void {
  * nothing to redraw. The total alone is not enough: swapping a line for another
  * of the same price changes the card and not the total.
  */
-function cardPrint(cart: Cart, handoffUrl?: string): string {
+export function cardPrint(cart: Cart, handoffUrl?: string): string {
   const lines = cart.lines.map(
     (l) => `${l.index}:${l.skuId}:${l.quantity}:${l.lineTotal.centavos}:${l.available ? 1 : 0}`,
   );
