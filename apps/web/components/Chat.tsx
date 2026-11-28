@@ -19,6 +19,7 @@ import {
   type Chain,
 } from '../lib/retailer-choice.ts';
 import { RETAILER_NAMES } from '../lib/retailers.ts';
+import { GAME_ASK_EVENT } from '../lib/game/messages.ts';
 import { errorCode, track, trackLoginStart } from '../lib/analytics';
 import type { ChatImage } from '../lib/chat-image.ts';
 import { canRetry, searchRowAt, type Block, type CardAddOutcome, type ChatState } from '../lib/chat-state';
@@ -556,6 +557,17 @@ function ChatCore({
     void send(message, attached ?? undefined);
   };
   submitRef.current = submit;
+
+  useEffect(() => {
+    const onAsk = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text?.trim();
+      if (!text) return;
+      setDraft(text);
+      composer.current?.focus();
+    };
+    window.addEventListener(GAME_ASK_EVENT, onAsk);
+    return () => window.removeEventListener(GAME_ASK_EVENT, onAsk);
+  }, []);
 
   const takePhoto = async (list: FileList | File | null) => {
     const file = list instanceof File ? list : list?.[0];

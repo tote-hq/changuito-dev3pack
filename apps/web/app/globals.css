@@ -1247,6 +1247,15 @@ button.card[aria-disabled='true'] { cursor: default; }
    scrolling inside a box that is itself scrolling, which is why the height is
    a viewport fraction rather than a fixed number. */
 .modal-wide { max-width: 760px; }
+.game-modal { max-width: 440px; }
+.game-frame {
+  width: 100%;
+  height: min(78dvh, 720px);
+  border: 0;
+  border-radius: 12px;
+  background: var(--chg-offwhite);
+}
+.masthead .game-launch { margin-top: 8px; }
 .ck-step { display: flex; flex-direction: column; gap: 14px; }
 .ck-title { margin: 0; font-size: 16px; }
 .ck-lead { margin: 0; font-size: 14px; line-height: 1.5; }

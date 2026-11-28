@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 180" fill="none">
+  <!-- Slot for the celebration pose of the official mascot. Plain cart only. -->
+  <rect x="36" y="48" width="128" height="92" rx="22" fill="#F4B942" stroke="#2A1A14" stroke-width="8"/>
+  <path d="M58 48V28h84v20" stroke="#2A1A14" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="68" cy="152" r="10" fill="#2A1A14"/>
+  <circle cx="132" cy="152" r="10" fill="#2A1A14"/>
+</svg>

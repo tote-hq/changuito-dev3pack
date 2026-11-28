@@ -8,6 +8,7 @@
  * through here, and the route handler still has to authenticate it.
  */
 import { isCompareProbe } from './compare-probe.ts';
+import { isGameApi } from './game/gate.ts';
 import { isCheckoutServiceCallback } from './service-callback.ts';
 import {
   AI_BOT_UA,
@@ -45,6 +46,8 @@ export async function apiHumanDecision(
   // The service worker has no browser hints and no Turnstile cookie.
   // Its handler checks a bearer of its own.
   if (isCheckoutServiceCallback(path, req.method)) return { kind: 'allow' };
+  // The minute is a public discrete-step game. The shopper gate stays on every other route.
+  if (isGameApi(path)) return { kind: 'allow' };
 
   const ua = req.headers.get('user-agent') ?? '';
   if (AI_BOT_UA.test(ua)) return { kind: 'bot' };

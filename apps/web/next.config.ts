@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next';
 
-import { appSecurityHeaders, fixtureSecurityHeaders, FIXTURE_PATH } from './lib/security-headers.ts';
+import { appSecurityHeaders, fixtureSecurityHeaders, gameSecurityHeaders, FIXTURE_PATH } from './lib/security-headers.ts';
 
 const config: NextConfig = {
   // www already drops it; there is no reason to advertise the framework.
@@ -11,6 +11,7 @@ const config: NextConfig = {
     // development `fixtureSecurityHeaders` is empty and the rule is not
     // added at all — see lib/security-headers.ts for why that is two locks.
     const fixture = fixtureSecurityHeaders();
+    const game = gameSecurityHeaders();
     // SANDBOX_URL is a runtime binding, so the admin document's frame-src
     // cannot be baked here. This host gets no CSP from the config; middleware
     // sets the one header, with the sandbox origin, on the document.
@@ -28,6 +29,8 @@ const config: NextConfig = {
         ],
       },
       ...(fixture.length ? [{ source: FIXTURE_PATH, headers: fixture }] : []),
+      { source: '/game', headers: game },
+      { source: '/game/:path*', headers: game },
     ];
   },
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
