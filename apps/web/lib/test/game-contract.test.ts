@@ -137,7 +137,7 @@ describe('framing and the contract', () => {
       };
     };
     assert.equal(doc.name, 'Los 60 segundos del Changuito');
-    assert.equal(doc.api.baseUrl, 'https://app.changuito.me');
+    assert.equal(doc.api.baseUrl, 'https://sol.changuito.me');
     assert.equal(doc.api.start.method, 'POST');
     assert.equal(doc.api.start.path, '/api/game/start');
     assert.equal(doc.api.start.save.apiKey, 'apiKey');
@@ -151,8 +151,8 @@ describe('framing and the contract', () => {
     assert.deepEqual(doc.api.result.win, { path: 'beatRival', equals: [true] });
     assert.equal(doc.api.result.score.path, 'score');
     assert.equal(doc.api.result.score.label, 'pts');
-    assert.match(doc.api.watchUrl, /https:\/\/app\.changuito\.me\/game\/watch\/\{\{gameId\}\}/);
-    assert.equal(doc.api.playUrl, 'https://app.changuito.me/game');
+    assert.match(doc.api.watchUrl, /https:\/\/sol\.changuito\.me\/game\/watch\/\{\{gameId\}\}/);
+    assert.equal(doc.api.playUrl, 'https://sol.changuito.me/game');
     assert.equal(text.includes('localhost'), false);
     assert.match(text, /Entry is free/);
     assert.match(text, /Don Changuito/);
