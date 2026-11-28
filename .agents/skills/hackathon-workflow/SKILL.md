@@ -20,7 +20,7 @@ Shipping a working devnet demo comes before production hardening (KYC, rate limi
 
 ## Creating an issue
 
-Follow the `create-issue` skill. Claude CLI asks until it has no questions left. Each question has options and one recommendation. The TDD, the UI spec when a screen changes, and the GitHub issue come after that.
+Follow the `create-issue` skill. Claude CLI asks until it has no questions left. Each question has options and one recommendation. The TDD is the issue description. A UI section goes in that same description when a screen changes. Do not open a pull request whose only change is the TDD.
 
 ## Implementing an issue
 

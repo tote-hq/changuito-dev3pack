@@ -25,9 +25,9 @@ Shipping defaults (branch, English public text, Solana devnet, Pollar) stay in `
 
 ## Before the first launch
 
-1. Read the issue and the TDD it names. If there is no issue yet, stop and follow the `create-issue` skill. Do not let the builder guess the contract.
+1. Read the issue. The body is the TDD, and its `UI` section is the UI spec when it has one. If there is no issue yet, stop and follow the `create-issue` skill. Do not let the builder guess the contract.
 2. Branch from `main`: `feat/<short-name>`. One issue, one branch.
-3. Give both agents the same requirements and the same TDD path. The reviewer never sees only a diff.
+3. Give both agents the issue body. The reviewer never sees only a diff.
 
 ## Launch
 
@@ -46,7 +46,7 @@ Launch both on every issue. Do not skip the reviewer because the diff looks smal
   -p "<review prompt>"
 ```
 
-The review prompt includes the issue text, the TDD path, and `git diff main...<branch>`. Ask for a verdict whose first line is exactly `ACCEPT` or `CHANGES`. `CHANGES` is followed by the fixes, each one tied to a requirement or a TDD line. A question from Claude is not a verdict.
+The review prompt includes the issue body and `git diff main...<branch>`. Ask for a verdict whose first line is exactly `ACCEPT` or `CHANGES`. `CHANGES` is followed by the fixes, each one tied to a line of the issue. A question from Claude is not a verdict.
 
 `required_permissions` for that command is `all`. A sandbox run does not count as a review.
 
