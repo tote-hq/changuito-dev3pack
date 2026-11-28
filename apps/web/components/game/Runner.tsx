@@ -276,7 +276,7 @@ function spot(lane: number, distance: number): CSSProperties {
     top: `${y}%`,
     transform: `translateX(-50%) scale(${scale})`,
     transformOrigin: 'center bottom',
-    zIndex: 4,
+    zIndex: 4 + Math.round((1 - t) * 3),
   };
 }
 
