@@ -43,15 +43,23 @@ export function FundingLink({ centavos }: { centavos: number }) {
 
   useEffect(() => {
     if (!address || watch.phase !== 'watching') return;
-    const baseline = watch.baseline;
-    const timer = setInterval(() => {
+    const poll = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       void readSolanaUsdc(address)
         .then((usdc) => {
           setWatch((current) => fundWatchOnPoll(current, usdc));
         })
         .catch(() => {});
-    }, 5000);
-    return () => clearInterval(timer);
+    };
+    const timer = setInterval(poll, 5000);
+    const onVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') poll();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [address, watch]);
 
   if (!showFundingButton(address, centavos) && !funded) return null;

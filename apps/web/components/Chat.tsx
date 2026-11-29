@@ -10,9 +10,10 @@ import { cotoPayGate } from '../lib/checkout/coto-pay-gate.ts';
 import { openFailureMessage } from '../lib/checkout/failure.ts';
 import { cotoPayOpen, cotoResumeProbe, cotoSessionFor, restoreActiveChat } from '../lib/checkout/coto-pay-open.ts';
 import { basketHashForCard, confirmedCustodyStatus, custodyLineText, orderIdForCart } from '../lib/custody.ts';
-import { fetchVault, recentBlockhash, sendConfirmed, solLamports } from '../lib/custody-rpc.ts';
+import { fetchVaultViaRpc, lockAndSignCustody, RPC_BUSY_COPY, sendConfirmedViaRpc } from '../lib/custody-lock.ts';
+import { solanaRpcSleep } from '../lib/solana-rpc-client.ts';
 import { fetchAs } from '../lib/fetch-as.ts';
-import { base58Decode, base58Encode } from '../lib/funding-link.ts';
+import { base58Decode } from '../lib/funding-link.ts';
 import { composerControls } from '../lib/composer.ts';
 import {
   buildCartMessage,
@@ -31,7 +32,7 @@ import { canRetry, searchRowAt, type Block, type CardAddOutcome, type ChatState 
 import { prepareImage } from '../lib/prepare-image';
 import { useDictation, type DictationError } from '../lib/use-dictation';
 import { isResumable, loadChat, type Receipt } from '../lib/chat-store.ts';
-import { INTL_LOCALE, type Lang } from '../lib/lang.ts';
+import { INTL_LOCALE, inLang, type Lang } from '../lib/lang.ts';
 import {
   FREE_TURNS,
   loginCta,
@@ -41,7 +42,6 @@ import {
 } from '../lib/login-constants';
 import { ensureUserCookie, type TokenSource } from '../lib/session-login';
 import { ensureSolanaUserCookie } from '../lib/siws-login.ts';
-import { readSolanaUsdcBase, SOLANA_RPC } from '../lib/solana-usdc-read.ts';
 import { chatIdentity } from '../lib/solana-session.ts';
 import { storeOrderUrl, storeOrdersUrl } from '../lib/storefront.ts';
 import { progressCopy } from '../lib/turn-progress.ts';
@@ -326,16 +326,6 @@ function ChatCore({
           lockAmount = null;
         }
       }
-      const usdc = await readSolanaUsdcBase(buyer);
-      const lamports = await solLamports(SOLANA_RPC, buyer);
-      if (usdc !== null && lockAmount !== null && usdc < lockAmount) {
-        showLockNotice(openFailureMessage(new Error('insufficient funds')));
-        return false;
-      }
-      if (lamports === 0) {
-        showLockNotice(custodyLineText({ kind: 'fee', stellar: false }, lang));
-        return false;
-      }
       let buyerBytes: Uint8Array;
       try {
         buyerBytes = base58Decode(buyer);
@@ -343,24 +333,40 @@ function ChatCore({
         return false;
       }
       if (buyerBytes.length !== 32) return false;
-      const hash = await recentBlockhash(SOLANA_RPC);
-      const prepared = await fetch('/api/custody/lock', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          sessionId,
-          snapshot: currentSnapshot(),
-          buyer,
-          recentBlockhash: base58Encode(hash),
-        }),
+      const outcome = await lockAndSignCustody({
+        buyer,
+        lockAmount,
+        sign: signTx,
+        prepare: async (recentBlockhash) => {
+          const prepared = await fetch('/api/custody/lock', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              sessionId,
+              snapshot: currentSnapshot(),
+              buyer,
+              recentBlockhash,
+            }),
+          });
+          const built = (await prepared.json().catch(() => null)) as { transaction?: string; error?: string } | null;
+          if (prepared.status === 409 && built?.error === 'unavailable') return { kind: 'already' };
+          if (!prepared.ok || typeof built?.transaction !== 'string') return { kind: 'fail' };
+          return { kind: 'transaction', transaction: built.transaction };
+        },
       });
-      const built = (await prepared.json().catch(() => null)) as { transaction?: string; error?: string } | null;
-      if (prepared.status === 409 && built?.error === 'unavailable') return true;
-      if (!prepared.ok || typeof built?.transaction !== 'string') return false;
-      const signed = await signTx(built.transaction);
+      if (!outcome.ok) {
+        if (outcome.reason === 'insufficient') showLockNotice(openFailureMessage(new Error('insufficient funds')));
+        else if (outcome.reason === 'fee') showLockNotice(custodyLineText({ kind: 'fee', stellar: false }, lang));
+        else if (outcome.reason === 'rate_limited' || outcome.reason === 'no_blockhash') {
+          showLockNotice(inLang(lang, RPC_BUSY_COPY));
+        }
+        return false;
+      }
+      if ('skipped' in outcome) return true;
+      const signed = outcome.signed;
       try {
-        await sendConfirmed(SOLANA_RPC, signed);
+        await sendConfirmedViaRpc(signed);
       } catch {
         // A failed broadcast can still have landed. The vault read decides.
       }
@@ -370,7 +376,7 @@ function ChatCore({
         const basket = basketHashForCard(cardPrint(cart));
         for (let i = 0; i < 8; i += 1) {
           try {
-            const vault = await fetchVault({ programId, rpcUrl: SOLANA_RPC }, orderId);
+            const vault = await fetchVaultViaRpc(programId, orderId);
             if (
               confirmedCustodyStatus(vault, {
                 amount: lockAmount ?? vault?.amount ?? 0n,
@@ -384,7 +390,7 @@ function ChatCore({
           } catch {
             matched = false;
           }
-          if (i < 7) await new Promise((resolve) => setTimeout(resolve, 1000));
+          if (i < 7) await solanaRpcSleep(1000);
         }
       }
       if (!matched) return false;
