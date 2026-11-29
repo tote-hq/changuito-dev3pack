@@ -17,6 +17,18 @@ export const RPC_URL_VARS = {
 
 export const RPC_URL_VAR_NAMES = [RPC_URL_VARS.testnet, RPC_URL_VARS.mainnet] as const;
 
+/**
+ * Solana custody bindings the routes already read from `process.env`.
+ * `SOLANA_RESOLVER_SECRET` is a dashboard secret; copy it when the Worker
+ * env carries it so settle can sign. Values are never logged.
+ */
+export const SOLANA_BINDING_NAMES = [
+  'SOLANA_RPC_URL',
+  'SOLANA_ESCROW_ID',
+  'USDC_ARS_RATE',
+  'SOLANA_RESOLVER_SECRET',
+] as const;
+
 /** https only, no credentials, no query. Anything else is ignored. */
 export function readRpcUrl(value: string | undefined): string | null {
   const raw = value?.trim() ?? '';
@@ -45,6 +57,22 @@ export function applyRpcUrlBindings(
   if (!cfEnv || typeof cfEnv !== 'object') return;
   const record = cfEnv as Record<string, unknown>;
   for (const name of RPC_URL_VAR_NAMES) {
+    const value = record[name];
+    if (typeof value === 'string' && value.trim()) env[name] = value.trim();
+  }
+}
+
+/**
+ * Same copy as the Stellar RPCs, for the Solana names the header and the
+ * custody routes read. A missing or blank binding is left alone.
+ */
+export function applySolanaBindings(
+  cfEnv: unknown,
+  env: { [key: string]: string | undefined } = process.env,
+): void {
+  if (!cfEnv || typeof cfEnv !== 'object') return;
+  const record = cfEnv as Record<string, unknown>;
+  for (const name of SOLANA_BINDING_NAMES) {
     const value = record[name];
     if (typeof value === 'string' && value.trim()) env[name] = value.trim();
   }
