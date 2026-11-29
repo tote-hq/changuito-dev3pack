@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { describe, it } from 'node:test';
 
 import { Keypair } from '@stellar/stellar-sdk';
@@ -7,6 +7,8 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { HUMAN_COOKIE, mintHumanToken } from '../human-gate.ts';
 import { readLoggedInUser, sessionSecret, USER_COOKIE, verifyUserToken } from '../login-gate.ts';
 import { issueUserSession } from '../session-issue.ts';
+import { base58Encode } from '../funding-link.ts';
+import { siwsLoginMessage } from '../siws-message.ts';
 import { walletProofMessage, type WalletIntent } from '../wallet-proof.ts';
 import type { NetworkId } from '../deployments.ts';
 import type { WalletDirectory, WalletStanding } from '../wallet-record.ts';
@@ -114,6 +116,25 @@ describe('POST /api/session/login', () => {
     assert.notEqual(body.analyticsId, body.address);
   });
 
+  it('issues chg_user for a verified SIWS pubkey and rejects a bad signature', async () => {
+    const owner = solanaKey();
+    const book = memoryWallets();
+    const proof = siwsSigned(owner.privateKey, owner.address);
+    const res = await issueUserSession(await post({ address: owner.address, proof }), env, now, book.directory);
+    assert.equal(res.status, 200);
+    const cookie = res.headers.get('set-cookie') ?? '';
+    const token = decodeURIComponent(/chg_user=([^;]+)/.exec(cookie)?.[1] ?? '');
+    assert.deepEqual(await verifyUserToken(token, SESSION, now), { ok: true, address: owner.address });
+    const body = (await res.json()) as { address: string };
+    assert.equal(body.address, owner.address);
+    assert.equal(book.inserts(), 1);
+
+    const bad = { ...proof, signature: `${proof.signature.slice(0, -2)}aa` };
+    const refused = await status(await issueUserSession(await post({ address: owner.address, proof: bad }), env, now, book.directory));
+    assert.equal(refused.status, 401);
+    assert.equal(refused.cookie, null);
+  });
+
   it('refuses a banned wallet and does not set a cookie', async () => {
     const book = memoryWallets([{ address: shopper.publicKey(), banned: true, faucetAllowed: true }]);
     const r = await status(await issueUserSession(await post({ address: shopper.publicKey(), proof: signed(shopper) }), env, now, book.directory));
@@ -126,6 +147,19 @@ describe('POST /api/session/login', () => {
     assert.equal(still.faucetAllowed, true);
   });
 });
+
+function solanaKey(): { address: string; privateKey: KeyObject } {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const der = publicKey.export({ format: 'der', type: 'spki' });
+  const raw = Uint8Array.from(der.subarray(der.length - 32));
+  return { address: base58Encode(raw), privateKey };
+}
+
+function siwsSigned(privateKey: KeyObject, address: string) {
+  const message = siwsLoginMessage(address, now);
+  const signature = Buffer.from(sign(null, Buffer.from(message, 'utf8'), privateKey)).toString('base64');
+  return { message, signature };
+}
 
 function memoryWallets(seed: { address: string; banned?: boolean; faucetAllowed?: boolean; analyticsId?: string | null }[] = []): {
   directory: WalletDirectory;

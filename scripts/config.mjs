@@ -8,6 +8,7 @@
  *   npm run config -- set turnstile_disabled true
  *   npm run config -- set chat_dual_compare true
  *   npm run config -- set chat_dual_checkout_demo true
+ *   npm run config -- set real_mode_visible true
  *   npm run config -- set manual_checkout_flow guided
  *
  * Connects like scripts/db.mjs: the web app's env file loaded the way Next
@@ -52,6 +53,10 @@ const KNOWN = {
     on
       ? 'after the Día vs Coto card, the chat can offer mock pay for the full Día basket and the matched Coto lines; Coto checkout still requires sandbox_mock'
       : 'Coto stays a catalog with no checkout, and the chat does not offer the dual mock pay cards',
+  real_mode_visible: (on) =>
+    on
+      ? 'the sign-in chooser offers Real mode; the mainnet allowlist is unchanged'
+      : 'Real mode stays hidden and the demo shows Test mode only',
 };
 
 /** String keys. Anything other than the listed values reads as the default. */

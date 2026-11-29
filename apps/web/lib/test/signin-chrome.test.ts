@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { __setConfigForTests, realModeVisible } from '../config.ts';
+import { modeBadgeIsReal } from '../real-mode.ts';
 import { uiCopy } from '../ui-copy.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -28,6 +30,30 @@ test('the header offers Sign in, and hides the unwired phone button on the web b
   assert.equal(copy.signOut, 'Salir');
   assert.equal(copy.modeReal, 'Modo real');
   assert.equal(copy.modeTest, 'Modo pruebas');
+});
+
+test('real mode stays hidden until real_mode_visible is on', async () => {
+  __setConfigForTests({});
+  assert.equal(await realModeVisible(), false);
+  __setConfigForTests({ real_mode_visible: 'true' });
+  assert.equal(await realModeVisible(), true);
+  __setConfigForTests({ real_mode_visible: false });
+  assert.equal(await realModeVisible(), false);
+  __setConfigForTests(null);
+  assert.equal(modeBadgeIsReal(false, true), false);
+  assert.equal(modeBadgeIsReal(true, false), false);
+  assert.equal(modeBadgeIsReal(true, true), true);
+  const chooser = readFileSync(join(root, 'components/SignInChooser.tsx'), 'utf8');
+  const guard = chooser.indexOf('showReal ?');
+  const real = chooser.indexOf('data-testid="signin-real"');
+  assert.ok(guard !== -1 && real > guard);
+  const widget = readFileSync(join(root, 'components/WalletWidget.tsx'), 'utf8');
+  assert.match(widget, /modeBadgeIsReal\(/);
+  assert.match(widget, /showReal=\{realVisible\}/);
+  assert.match(chooser, /data-testid="signin-test"/);
+  const access = readFileSync(join(root, 'lib/network-access.ts'), 'utf8');
+  assert.match(access, /REAL_MODE_ALLOWLIST_ADDRESSES/);
+  assert.match(access, /REAL_MODE_OPEN_TO_ALL/);
 });
 
 test('each chooser option mounts its own Pollar network, then signs in', () => {

@@ -1,8 +1,8 @@
 import { amountArsFromCentavos, base58Decode, base58Encode } from '@/lib/funding-link';
 import { requireHuman } from '@/lib/human-gate';
 import { readSessionUser, sessionMismatchResponse } from '@/lib/session-match';
+import { asSimulatedCotoPurchase } from '@/lib/checkout/coto-guard';
 import { checkoutStore } from '@/lib/checkout/store';
-import { COTO_REAL_KIND } from '@/lib/checkout/coto-real';
 import {
   arsCentavosToUsdcBase,
   basketHashForCard,
@@ -14,7 +14,7 @@ import {
 } from '@/lib/custody';
 import { fetchVault, sendConfirmed } from '@/lib/custody-chain';
 import { parseCustodyCartBody, withServerCart } from '@/lib/custody-cart';
-import { writeLocked } from '@/lib/custody-db';
+import { markClosed, writeLocked } from '@/lib/custody-db';
 import { decodeLock } from '@/lib/custody-tx';
 
 export const runtime = 'nodejs';
@@ -91,8 +91,10 @@ export async function POST(req: Request): Promise<Response> {
         lockSig: signature,
       });
       const cents = amount / 10_000n;
-      await checkoutStore().set({
-        checkoutKind: COTO_REAL_KIND,
+      // The vault matched. The supermarket step is simulated: no Coto login,
+      // delivery, cart, checkout, or payment request. The row leaves `locked`
+      // so the 15-minute sweep does not refund, and no close transaction is sent.
+      await checkoutStore().set(asSimulatedCotoPurchase({
         settlement: 'solana',
         cartId: cart.cartId,
         orderId: bytesToHex(orderId),
@@ -116,8 +118,9 @@ export async function POST(req: Request): Promise<Response> {
           })),
         handoffUrl: null,
         createdAt: Date.now(),
-        mode: 'live',
-      });
+        mode: 'mock',
+      }));
+      await markClosed(cart.cartId, 'locked', 'settled', '');
       return { signature };
     });
     if ('error' in result) return Response.json({ error: result.error }, { status: 409 });

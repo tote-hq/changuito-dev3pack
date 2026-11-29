@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { openThroughChannels } from '../lib/channels-open.ts';
 import { sameChainWallets, sessionAddresses, type ChainWallet } from '../lib/solana-session.ts';
-import { canSignSolanaFrom, signSolanaTransactionWith, type SolanaSignClient } from '../lib/wallet-signers.ts';
+import { canSignSolanaFrom, signSiwsMessage, signSolanaTransactionWith, type SolanaSignClient } from '../lib/wallet-signers.ts';
 import { useWalletSigner } from '../lib/use-wallet-signer.ts';
 import { useWalletSigners } from '../lib/use-wallet-signers.ts';
 import { WalletContext, type WalletState } from '../lib/use-wallet.ts';
@@ -85,13 +85,17 @@ export function WalletBridge({ children }: { children: React.ReactNode }) {
   }, [getClient]);
 
   let canSignSolana = false;
-  if (isAuthenticated) {
+  if (solanaAddress || isAuthenticated) {
     try {
       canSignSolana = canSignSolanaFrom(getClient() as SolanaSignClient);
     } catch {
       canSignSolana = false;
     }
   }
+
+  const signSiws = useCallback(async (message: string) => {
+    return signSiwsMessage(getClient() as SolanaSignClient, message);
+  }, [getClient]);
 
   const value = useMemo<WalletState>(() => ({
     enabled: true,
@@ -110,7 +114,8 @@ export function WalletBridge({ children }: { children: React.ReactNode }) {
     openEscrow,
     canSignSolana,
     signSolanaTransaction,
-  }), [address, canSignSolana, configStatus, isAuthenticated, logout, openEscrow, openLoginModal, sign, signSolanaTransaction, solanaAddress]);
+    signSiws,
+  }), [address, canSignSolana, configStatus, isAuthenticated, logout, openEscrow, openLoginModal, sign, signSiws, signSolanaTransaction, solanaAddress]);
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }

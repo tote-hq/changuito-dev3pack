@@ -20,6 +20,7 @@ import {
   signerMaySettle,
   solanaAddressFrom,
   solanaCloseDecision,
+  headerUsdcDisplay,
   someoneFunded,
   usdcFromRpc,
 } from '../funding-link.ts';
@@ -69,6 +70,19 @@ describe('funding link', () => {
   it('parses a token balance and treats a failed body as unknown', () => {
     assert.equal(usdcFromRpc({ result: { value: [{ account: { data: { parsed: { info: { tokenAmount: { uiAmount: 2 } } } } } }] } }), 2);
     assert.equal(usdcFromRpc({ error: 'nope' }), null);
+  });
+
+  it('reads uiAmountString when uiAmount is null, and an empty account is zero', () => {
+    const row = (uiAmount: unknown, uiAmountString: unknown) => ({
+      account: { data: { parsed: { info: { tokenAmount: { uiAmount, uiAmountString } } } } },
+    });
+    assert.equal(usdcFromRpc({ result: { value: [row(null, '20')] } }), 20);
+    assert.equal(usdcFromRpc({ result: { value: [row(null, '20.5')] } }), 20.5);
+    assert.equal(usdcFromRpc({ result: { value: [] } }), 0);
+    assert.equal(usdcFromRpc({ result: { value: [row(null, null)] } }), null);
+    assert.deepEqual(headerUsdcDisplay(0), { text: '0.00', unavailable: false });
+    assert.deepEqual(headerUsdcDisplay(20), { text: '20.00', unavailable: false });
+    assert.deepEqual(headerUsdcDisplay(null), { text: '-', unavailable: true });
   });
 });
 

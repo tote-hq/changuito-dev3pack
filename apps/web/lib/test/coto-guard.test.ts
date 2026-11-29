@@ -3,7 +3,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
-import { cotoCheckoutBlocked, cotoDemoPayRecord, cotoRealRecord, settleBasis } from '../checkout/coto-guard.ts';
+import {
+  asSimulatedCotoPurchase,
+  cotoCheckoutBlocked,
+  cotoDemoPayRecord,
+  cotoRealRecord,
+  demoCotoPay,
+  settleBasis,
+} from '../checkout/coto-guard.ts';
 
 const web = join(import.meta.dirname, '../..');
 const read = (path: string) => readFileSync(join(web, path), 'utf8');
@@ -92,6 +99,39 @@ describe('cotoCheckoutBlocked', () => {
     earlier(channels, 'cotoRealRecord(rec)', 'prepareOpen(');
     assert.match(channels, /\} else if \(rec && cotoCheckoutBlocked\(rec\.retailer\)/);
     assert.match(open, /\} else if \(cotoCheckoutBlocked\(got\.rec\.retailer\)/);
+    const simulated = asSimulatedCotoPurchase({
+      retailer: 'dia',
+      mode: 'live',
+      checkoutKind: 'coto_real_v1',
+      buyer: '57NLdwkHrqRrmydcVzWLQup4D5yRuC6W4MHqYeuYUgFi',
+    }) as {
+      checkoutKind?: string;
+      outcome?: string;
+      payment?: string;
+    };
+    assert.equal(simulated.checkoutKind, undefined);
+    assert.equal(simulated.outcome, 'settled');
+    assert.equal(simulated.payment, 'placed');
+    assert.equal(cotoRealRecord(simulated), false);
+    assert.equal(cotoDemoPayRecord(simulated), true);
+    assert.equal(settleBasis(simulated), 'basis|demo-coto-simulated');
+    assert.equal(demoCotoPay(null), false);
+    assert.equal(demoCotoPay(''), false);
+    assert.equal(demoCotoPay('  '), false);
+    assert.equal(demoCotoPay('57NLdwkHrqRrmydcVzWLQup4D5yRuC6W4MHqYeuYUgFi'), true);
+    const payRoute = read('app/api/custody/pay/route.ts');
+    const submit = read('app/api/custody/submit/route.ts');
+    const chatRoute = read('app/api/chat/route.ts');
+    assert.match(payRoute, /asSimulatedCotoPurchase/);
+    assert.equal(payRoute.includes('startCotoRealCheckout'), false);
+    assert.equal(payRoute.includes('sendClose'), false);
+    assert.match(submit, /asSimulatedCotoPurchase/);
+    assert.equal(submit.includes('COTO_REAL_KIND'), false);
+    assert.equal(submit.includes('startCotoReal'), false);
+    assert.match(chatRoute, /demoCotoPay\(owner\)/);
+    assert.equal(chatRoute.includes('admitCotoRequest'), false);
+    assert.match(read('lib/checkout/coto-admit.ts'), /coto_sandbox_enabled/);
+    assert.equal(read('app/api/checkout/quote/route.ts').includes('function quoteCotoDemo'), true);
     assert.equal(settleBasis({ retailer: 'dia', mode: 'mock' }), 'basis|sandbox-order-placed');
     assert.equal(settleBasis({ retailer: 'dia', mode: 'demo' }), 'basis|demo-reached-payment');
     assert.equal(settleBasis({ retailer: 'dia' }), 'basis|sandbox-order-placed');

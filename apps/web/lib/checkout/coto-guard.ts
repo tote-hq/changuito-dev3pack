@@ -12,6 +12,34 @@ export function cotoCheckoutBlocked(retailer: string | null | undefined): boolea
   return retailer === 'coto';
 }
 
+/**
+ * While the supermarket step after the devnet lock is simulated, Pay is for
+ * any signed-in session. A missing address is a guest. This does not read
+ * `coto_sandbox_enabled`.
+ */
+export function demoCotoPay(address: string | null | undefined): boolean {
+  return typeof address === 'string' && address.trim().length > 0;
+}
+
+/**
+ * The native Coto cart, after the vault matches.
+ * Drops `checkoutKind` so this is not `coto_real_v1`. `settleBasis` then
+ * reads `basis|demo-coto-simulated`. Nothing here calls Coto.
+ */
+export function asSimulatedCotoPurchase<T extends object>(rec: T): T {
+  const next = { ...rec } as T & { checkoutKind?: unknown };
+  delete next.checkoutKind;
+  return {
+    ...next,
+    retailer: 'coto',
+    mode: 'mock',
+    outcome: 'settled',
+    payment: 'placed',
+    jobId: 'demo-coto-simulated',
+    phase: 'placed',
+  } as T;
+}
+
 /** The quote stored a Coto mock that is not a manual fee and not a real Coto checkout. */
 export function cotoDemoPayRecord(
   rec: { retailer?: string | null; mode?: string | null; checkoutKind?: string | null } | null | undefined,

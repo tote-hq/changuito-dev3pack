@@ -46,6 +46,7 @@ export interface SolanaSignClient {
   getWalletType(): string | null;
   getWalletAdapter(id: string): {
     signSolanaTransaction?: (transaction: Uint8Array, chain?: string) => Promise<Uint8Array>;
+    signMessage?: (message: Uint8Array) => Promise<{ signature: Uint8Array }>;
   } | null;
 }
 
@@ -74,6 +75,25 @@ export async function signSolanaTransactionWith(client: SolanaSignClient, transa
   const bytes = Uint8Array.from(Buffer.from(transactionBase64, 'base64'));
   const signed = await sign.call(adapter, bytes, 'solana:devnet');
   return Buffer.from(signed).toString('base64');
+}
+
+/** SIWS fallback: raw ed25519 over the login message. Returns a base64 signature. */
+export async function signSiwsMessage(client: SolanaSignClient, message: string): Promise<string | null> {
+  try {
+    const id = client.getWalletType();
+    if (!id) return null;
+    const adapter = client.getWalletAdapter(id);
+    const sign = adapter?.signMessage;
+    if (!adapter || typeof sign !== 'function') return null;
+    const signed = await sign.call(adapter, new TextEncoder().encode(message));
+    const signature = signed?.signature;
+    if (!(signature instanceof Uint8Array) || signature.length !== 64) return null;
+    let binary = '';
+    for (const byte of signature) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  } catch {
+    return null;
+  }
 }
 
 function asErrorDetails(err: unknown): string {

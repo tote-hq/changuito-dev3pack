@@ -35,6 +35,8 @@ import {
   loginRequiredMessage,
 } from '../lib/login-constants';
 import { ensureUserCookie, type TokenSource } from '../lib/session-login';
+import { ensureSolanaUserCookie } from '../lib/siws-login.ts';
+import { chatIdentity } from '../lib/solana-session.ts';
 import { storeOrderUrl, storeOrdersUrl } from '../lib/storefront.ts';
 import { progressCopy } from '../lib/turn-progress.ts';
 import { uiCopy } from '../lib/ui-copy.ts';
@@ -185,12 +187,19 @@ function useComposerPlaceholder(lang: Lang): string {
 export function Chat() {
   const wallet = useWallet();
   if (!wallet.enabled) return <ChatCore />;
+  const identity = chatIdentity({
+    authenticated: wallet.authenticated,
+    address: wallet.address,
+    solanaAddress: wallet.solanaAddress ?? null,
+  });
   return (
     <ChatCore
-      isAuthenticated={wallet.authenticated && Boolean(wallet.address)}
+      isAuthenticated={identity.signedIn}
       openLoginModal={wallet.login}
-      address={wallet.address}
+      address={identity.address}
+      solanaAddress={identity.solanaAddress}
       sign={wallet.accessToken}
+      signSiws={wallet.signSiws}
     />
   );
 }
@@ -198,14 +207,19 @@ export function Chat() {
 function ChatCore({
   isAuthenticated = false,
   address = null,
+  solanaAddress = null,
   openLoginModal,
   sign,
+  signSiws,
 }: {
   isAuthenticated?: boolean;
   address?: string | null;
+  solanaAddress?: string | null;
   openLoginModal?: () => void;
   /** The Pollar SEP-53 signer. Absent in a build without Pollar. */
   sign?: TokenSource;
+  /** SIWS signer. Not passed into `ensureUserCookie`. */
+  signSiws?: (message: string) => Promise<string | null>;
 }) {
   const { network } = useNetwork();
   const lang = useLang();
@@ -213,15 +227,22 @@ function ChatCore({
   // `lang` rides along so the agent answers in the language the footer is set
   // to. Nothing else about the request changes with it.
   const wallet = useWallet();
+  const mintCookie = useCallback(() => {
+    if (solanaAddress && !address) {
+      return signSiws ? ensureSolanaUserCookie(solanaAddress, signSiws, { force: true }) : Promise.resolve(false);
+    }
+    if (address && sign) return ensureUserCookie(address, sign, { force: true });
+    return Promise.resolve(false);
+  }, [address, sign, signSiws, solanaAddress]);
   const { state, send, retry, stop, loginRequired, clearLoginRequired, resume, reset, currentSessionId, currentSnapshot, rememberSnapshot, reissueCart, addCard } =
-    useChat({ isAuthenticated, address, sign, network, lang });
+    useChat({ isAuthenticated, address, sign, mintCookie, network, lang });
   const [locking, setLocking] = useState(false);
 
-  async function lockCustody() {
+  async function lockCustody(): Promise<boolean> {
     const sessionId = currentSessionId();
     const buyer = wallet.solanaAddress;
     const signTx = wallet.signSolanaTransaction;
-    if (!sessionId || !buyer || !signTx) return;
+    if (!sessionId || !buyer || !signTx) return false;
     setLocking(true);
     try {
       const prepared = await fetch('/api/custody/lock', {
@@ -230,8 +251,9 @@ function ChatCore({
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ sessionId, snapshot: currentSnapshot(), buyer }),
       });
-      const built = (await prepared.json().catch(() => null)) as { transaction?: string } | null;
-      if (!prepared.ok || typeof built?.transaction !== 'string') return;
+      const built = (await prepared.json().catch(() => null)) as { transaction?: string; error?: string } | null;
+      if (prepared.status === 409 && built?.error === 'unavailable') return true;
+      if (!prepared.ok || typeof built?.transaction !== 'string') return false;
       const signed = await signTx(built.transaction);
       const submitted = await fetch('/api/custody/submit', {
         method: 'POST',
@@ -241,6 +263,7 @@ function ChatCore({
       });
       const done = (await submitted.json().catch(() => null)) as { snapshot?: ReturnType<typeof currentSnapshot> } | null;
       if (submitted.ok && done?.snapshot) rememberSnapshot(done.snapshot);
+      return submitted.ok;
     } finally {
       setLocking(false);
     }
@@ -386,7 +409,8 @@ function ChatCore({
         cart: shop.cart,
       });
       if (gate !== 'pay') return;
-      openCoto(shop.cart);
+      const basket = shop.cart;
+      void lockCustody().then(() => openCoto(basket));
       return;
     }
     if (!shop.canOrder || shop.dualCheckout) return;
@@ -478,12 +502,19 @@ function ChatCore({
   // otherwise the retry POSTs into the same 401. Keyed on the address because
   // `wallet` can still be null when the flag flips.
   useEffect(() => {
-    if (!isAuthenticated || !address || !sign) {
+    if (!isAuthenticated) {
       setSessionReady(false);
       return;
     }
     let live = true;
-    void ensureUserCookie(address, sign).then((ok) => {
+    const mint = solanaAddress && !address
+      ? signSiws
+        ? ensureSolanaUserCookie(solanaAddress, signSiws)
+        : Promise.resolve(false)
+      : address && sign
+        ? ensureUserCookie(address, sign)
+        : Promise.resolve(false);
+    void mint.then((ok) => {
       if (!live) return;
       clearLoginRequired();
       if (ok) setSessionReady(true);
@@ -491,7 +522,7 @@ function ChatCore({
     return () => {
       live = false;
     };
-  }, [isAuthenticated, address, sign, clearLoginRequired]);
+  }, [isAuthenticated, address, sign, signSiws, solanaAddress, clearLoginRequired]);
 
   // Guests at the limit. Signed-in shoppers never match, even if the latch is
   // still true for this render or the free-turn count is already spent.
@@ -840,7 +871,9 @@ function ChatCore({
                     // A Coto card pays the live basket when the gate says pay.
                     b.cart.retailer === 'coto'
                       ? gate === 'pay'
-                        ? () => openCoto(liveBasket)
+                        ? () => {
+                            void lockCustody().then(() => openCoto(liveBasket));
+                          }
                         : undefined
                       : canOrder && !b.dualCheckout && b.orderable !== false
                       ? (cart) => {
@@ -1248,6 +1281,7 @@ function ChatCore({
           resumeOnly={cotoModal.resumeOnly}
           postalCode={state.snapshot?.location?.postalCode}
           city={state.snapshot?.city}
+          onLock={() => lockCustody()}
           onClose={() => setCotoModal(null)}
         />
       ) : null}

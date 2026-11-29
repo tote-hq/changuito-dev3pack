@@ -93,6 +93,17 @@ export async function chatDualCheckoutDemoEnabled(): Promise<boolean> {
   return flagOn(await getConfig(), 'chat_dual_checkout_demo');
 }
 
+/**
+ * `real_mode_visible` in the config table. JSON `true` or the string `"true"`
+ * lets the chooser offer Real mode. A missing row, false, or an unread
+ * database leaves it off, so the demo shows Test mode only.
+ * `npm run config -- set real_mode_visible true` turns it on.
+ * It does not change `REAL_MODE_ALLOWLIST_ADDRESSES` or `REAL_MODE_OPEN_TO_ALL`.
+ */
+export async function realModeVisible(): Promise<boolean> {
+  return flagOn(await getConfig(), 'real_mode_visible');
+}
+
 export interface RetailerSearchConfig {
   /** Search / compare seed order. Defaults to Día then Coto. */
   order: Array<'dia' | 'coto'>;

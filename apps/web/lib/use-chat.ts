@@ -56,6 +56,11 @@ export interface UseChatAuth {
   /** Signs the login proof `chg_user` needs. Absent without Pollar. */
   sign?: WalletSigner;
   /**
+   * Mints `chg_user` for this session. A SIWS session passes a minter that
+   * does not call `ensureUserCookie`.
+   */
+  mintCookie?: () => Promise<boolean>;
+  /**
    * Which language the footer is set to. Sent with the turn so the agent
    * answers in it, and used for the sentences this hook writes itself.
    */
@@ -198,14 +203,16 @@ export function useChat(auth?: UseChatAuth) {
             if (authRef.current.isAuthenticated) {
               // Pollar can flip before `chg_user` is stored. Mint the cookie
               // and retry once. Do not latch the guest gate or paint its copy.
-              const { address, sign } = authRef.current;
+              const { address, sign, mintCookie } = authRef.current;
               if (controller.signal.aborted) {
                 stopped();
                 return;
               }
-              if (!minted && address && sign) {
+              if (!minted && (mintCookie || (address && sign))) {
                 minted = true;
-                const ok = await ensureUserCookie(address, sign, { force: true });
+                const ok = mintCookie
+                  ? await mintCookie()
+                  : await ensureUserCookie(address!, sign!, { force: true });
                 if (controller.signal.aborted) {
                   stopped();
                   return;
