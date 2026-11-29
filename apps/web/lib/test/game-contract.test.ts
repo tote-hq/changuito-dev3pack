@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { GAME_ASSETS } from '../game/assets.ts';
 import { gameCopy, LAUNCHER_LABEL, SHOP_URL } from '../game/copy.ts';
 import { GAME_PUBLIC_ORIGIN, isGameOnlyHost, isGamePublicPath } from '../game/host.ts';
+import { MANIFEST_TYPE, withManifestCharset } from '../game/manifest-headers.ts';
+import { GAME_PARENT_ORIGINS } from '../game/host.ts';
+import { parentTargets } from '../game/messages.ts';
+import { PREVIEW_BOT_UA, previewBotMayFetch } from '../game/previews.ts';
+import { AI_BOT_UA } from '../human-gate.ts';
 import { GAME_TITLE } from '../game/title.ts';
 import { PRIZE_HARD_CAP_ARS, PRIZE_LIST_MAX_ARS } from '../game/constants.ts';
 import { isLegalPrize, prizeFor, prizeListProblems, PRIZES, type Prize } from '../game/prizes.ts';
@@ -248,5 +253,134 @@ describe('framing and the contract', () => {
     const game = src.indexOf('isGameApi(path)');
     const bot = src.indexOf('AI_BOT_UA.test');
     assert.ok(game > 0 && game < bot);
+  });
+});
+
+describe('phone layout', () => {
+  const css = readFileSync(join(root, 'app/game/theme.css'), 'utf8');
+  const start = css.indexOf('@media (max-width: 820px) and (orientation: portrait), (max-width: 600px), (orientation: landscape) and (max-height: 540px) {');
+  const end = css.indexOf('@media (prefers-reduced-motion: reduce)');
+  const phone = css.slice(start, end);
+
+  it('fills the visible viewport on a portrait phone and stops scaling the desktop card', () => {
+    assert.ok(start > 0 && end > start);
+    assert.match(phone, /height:\s*100dvh/);
+    assert.match(phone, /env\(safe-area-inset-top/);
+    assert.match(phone, /env\(safe-area-inset-bottom/);
+    assert.match(phone, /\.stage-fit\s*\{[^}]*transform:\s*none\s*!important/);
+    assert.match(phone, /\.hero-row\s*\{[^}]*grid-template-columns:\s*1fr;/);
+    // Thumb-sized steering.
+    const ctrl = /\.ctrl\s*\{[^}]*min-height:\s*(\d+)px/.exec(phone);
+    assert.ok(ctrl && Number(ctrl[1]) >= 64, 'steering buttons are at least 64px tall');
+    assert.match(phone, /\.cta-wrap \.cta\s*\{[^}]*min-height:\s*(6\d|[7-9]\d)px/);
+  });
+
+  it('keeps yellow off every phone background and the text on it at AA', () => {
+    assert.doesNotMatch(phone, /background(-color)?:\s*(var\(--sunflower\)|#F4B942|#FFF6DF)/i);
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    const pairs: [string, string][] = [
+      ['#2A1A14', '#FFFFFF'],
+      ['#FAFAF7', '#2A1A14'],
+      ['#3B525C', '#FFFFFF'],
+      ['#2A1A14', '#E8F1F4'],
+      ['#6B5A50', '#FAFAF7'],
+    ];
+    for (const [fg, bg] of pairs) assert.ok(ratio(fg, bg) >= 4.5, `${fg} on ${bg}`);
+  });
+
+  it('lets a short tap steer toward the touched side and says so in voseo', () => {
+    const runner = readFileSync(join(root, 'components/game/Runner.tsx'), 'utf8');
+    assert.match(runner, /box\.left \+ box\.width \/ 2/);
+    assert.match(runner, /var\(--lane-k, 1\)/);
+    assert.match(gameCopy.howToTouch, /Tocá/);
+    assert.doesNotMatch(gameCopy.howToTouch, /[\u2013\u2014]/);
+  });
+});
+
+describe('manifest content type', () => {
+  const url = 'https://changuito-sol.changuito.workers.dev';
+  it('adds the charset to the markdown manifest and touches nothing else', async () => {
+    const plain = new Response('# Jugá', { headers: { 'content-type': 'text/markdown' } });
+    const fixed = withManifestCharset(new Request(`${url}/BYTE_GAME.md`), plain);
+    assert.equal(fixed.headers.get('content-type'), MANIFEST_TYPE);
+    assert.equal(MANIFEST_TYPE, 'text/markdown; charset=utf-8');
+    assert.equal(await fixed.text(), '# Jugá');
+
+    const done = new Response('x', { headers: { 'content-type': 'text/markdown; charset=utf-8' } });
+    assert.equal(withManifestCharset(new Request(`${url}/BYTE_GAME.md`), done), done);
+
+    const other = new Response('x', { headers: { 'content-type': 'text/markdown' } });
+    assert.equal(withManifestCharset(new Request(`${url}/other.md`), other), other);
+
+    const html = new Response('x', { headers: { 'content-type': 'text/html' } });
+    assert.equal(withManifestCharset(new Request(`${url}/BYTE_GAME.md`), html), html);
+  });
+});
+
+describe('messages to the arena', () => {
+  const own = 'https://sol.changuito.me';
+  it('reaches the arena that framed the game and never an unknown page', () => {
+    assert.deepEqual(parentTargets({ own, referrer: 'https://app.bytearena.fun/play/42' }), [own, 'https://app.bytearena.fun']);
+    assert.deepEqual(parentTargets({ own, referrer: '', ancestors: ['https://www.bytearena.fun'] }), [own, 'https://www.bytearena.fun']);
+    // The shop frames the game on its own origin.
+    assert.deepEqual(parentTargets({ own, referrer: 'https://sol.changuito.me/' }), [own]);
+    // A page that is not allowed to frame it hears nothing, even if it tries.
+    assert.deepEqual(parentTargets({ own, referrer: 'https://evil.example/x' }), [own]);
+    // Referrer stripped and no ancestor list: every allowed origin, and a wrong target gets nothing.
+    assert.deepEqual(parentTargets({ own, referrer: '' }), [own, ...GAME_PARENT_ORIGINS]);
+  });
+
+  it('lists the same origins in frame-ancestors', () => {
+    for (const origin of GAME_PARENT_ORIGINS) assert.ok(GAME_FRAME_ANCESTORS.includes(origin));
+  });
+});
+
+describe('link previews', () => {
+  it('lets only the named preview crawlers read the game page and its image', () => {
+    const agents = [
+      'WhatsApp/2.23.20.0',
+      'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+      'Twitterbot/1.0',
+      'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+      'TelegramBot (like TwitterBot)',
+      'LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)',
+      'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+    ];
+    for (const ua of agents) {
+      assert.ok(PREVIEW_BOT_UA.test(ua), ua);
+      assert.equal(AI_BOT_UA.test(ua), false, `${ua} is not an AI crawler`);
+    }
+    assert.equal(PREVIEW_BOT_UA.test('GPTBot/1.0'), false);
+    assert.equal(PREVIEW_BOT_UA.test('Mozilla/5.0 (iPhone) Safari'), false);
+    assert.equal(previewBotMayFetch('/game', 'GET'), true);
+    assert.equal(previewBotMayFetch('/game/og.png', 'HEAD'), true);
+    for (const path of ['/', '/api/chat', '/api/game/start', '/game/watch/x', '/admin', '/privacidad']) {
+      assert.equal(previewBotMayFetch(path, 'GET'), false, path);
+    }
+    assert.equal(previewBotMayFetch('/robots.txt', 'GET'), true);
+    assert.equal(previewBotMayFetch('/game', 'POST'), false);
+    const src = readFileSync(join(root, 'middleware.ts'), 'utf8');
+    assert.ok(src.indexOf('PREVIEW_BOT_UA.test') > 0);
+    assert.match(src, /previewBotMayFetch\(path, req\.method\)\) return nextFor/);
+  });
+
+  it('declares the card in Spanish with a 1200x630 image from brand assets', () => {
+    const layout = readFileSync(join(root, 'app/game/layout.tsx'), 'utf8');
+    assert.match(layout, /summary_large_image/);
+    assert.match(layout, /width: 1200/);
+    assert.match(layout, /height: 630/);
+    assert.match(layout, /og\.png/);
+    assert.doesNotMatch(gameCopy.lead, /[\u2013\u2014]/);
+    assert.match(gameCopy.lead, /Esquivá/);
+    const png = readFileSync(join(root, 'public/game/og.png'));
+    assert.equal(png.readUInt32BE(16), 1200);
+    assert.equal(png.readUInt32BE(20), 630);
+    assert.ok(png.length < 300_000, 'small enough for WhatsApp');
+    const robots = readFileSync(join(root, 'app/robots.ts'), 'utf8');
+    assert.match(robots, /facebookexternalhit/);
+    assert.match(robots, /\/game\/og\.png/);
   });
 });

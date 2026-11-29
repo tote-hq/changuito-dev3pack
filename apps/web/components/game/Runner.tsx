@@ -289,12 +289,21 @@ function Floor() {
       </defs>
       <rect width="1000" height="640" fill={`url(#${id}-floor)`} />
       <rect width="1000" height="140" fill={`url(#${id}-fade)`} />
-      <polygon points="355,0 70,640 330,640 395,0" fill="#EDE3C4" opacity="0.45" />
-      <polygon points="395,0 330,640 670,640 605,0" fill="#F3EBD0" opacity="0.55" />
-      <polygon points="605,0 670,640 930,640 645,0" fill="#EDE3C4" opacity="0.45" />
-      <line x1="395" y1="8" x2="330" y2="640" stroke="#2A1A14" strokeOpacity="0.14" strokeWidth="3" />
-      <line x1="500" y1="8" x2="500" y2="640" stroke="#F4B942" strokeOpacity="0.55" strokeWidth="5" />
-      <line x1="605" y1="8" x2="670" y2="640" stroke="#2A1A14" strokeOpacity="0.14" strokeWidth="3" />
+      <g className="floor-wide">
+        <polygon points="355,0 70,640 330,640 395,0" fill="#EDE3C4" opacity="0.45" />
+        <polygon points="395,0 330,640 670,640 605,0" fill="#F3EBD0" opacity="0.55" />
+        <polygon points="605,0 670,640 930,640 645,0" fill="#EDE3C4" opacity="0.45" />
+        <line x1="395" y1="8" x2="330" y2="640" stroke="#2A1A14" strokeOpacity="0.14" strokeWidth="3" />
+        <line x1="500" y1="8" x2="500" y2="640" stroke="#F4B942" strokeOpacity="0.55" strokeWidth="5" />
+        <line x1="605" y1="8" x2="670" y2="640" stroke="#2A1A14" strokeOpacity="0.14" strokeWidth="3" />
+      </g>
+      <g className="floor-tall">
+        <polygon points="340,0 80,640 360,640 447,0" fill="#EDE3C4" opacity="0.45" />
+        <polygon points="447,0 360,640 640,640 553,0" fill="#F3EBD0" opacity="0.55" />
+        <polygon points="553,0 640,640 920,640 660,0" fill="#EDE3C4" opacity="0.45" />
+        <line x1="447" y1="8" x2="360" y2="640" stroke="#2A1A14" strokeOpacity="0.2" strokeWidth="4" />
+        <line x1="553" y1="8" x2="640" y2="640" stroke="#2A1A14" strokeOpacity="0.2" strokeWidth="4" />
+      </g>
     </svg>
   );
 }
@@ -304,12 +313,12 @@ function spot(lane: number, distance: number): CSSProperties {
   const far = Math.min(Math.max(d - 1, 0), 5) / 5;
   const close = Math.min(Math.max(1 - d, 0), 1);
   const spread = 16 - far * 6 + close * 10;
-  const x = 50 + (lane - 1) * spread;
+  const offset = (lane - 1) * spread;
   const y = 52 - far * 44 + close * 36;
   const scale = (1 - far * 0.3 + close * 0.2).toFixed(3);
   const opacity = d < 0.4 ? Math.max(0, d / 0.4) : 1;
   return {
-    left: `${x}%`,
+    left: `calc(50% + ${offset}% * var(--lane-k, 1))`,
     top: `${y}%`,
     transform: `translateX(-50%) scale(${scale})`,
     transformOrigin: 'center bottom',
@@ -328,26 +337,28 @@ function nextCue(view: GameView, aimLane: number): { tone: 'danger' | 'grab' | '
 
 function laneLeft(lane: number, ahead: boolean): string {
   const spread = ahead ? 12 : 16;
-  return `${50 + (lane - 1) * spread}%`;
+  return `calc(50% + ${(lane - 1) * spread}% * var(--lane-k, 1))`;
 }
 
-function Header({ onClose }: { onClose: () => void }) {
+function Header({ onClose, showClose = true }: { onClose: () => void; showClose?: boolean }) {
   return (
     <header className="header">
       <img className="wordmark" src={GAME_ASSETS.wordmark} alt="Changuito" />
       <span className="badge">{gameCopy.badge}</span>
-      <button type="button" className="close" aria-label={gameCopy.close} onClick={onClose}>
-        ×
-      </button>
+      {showClose ? (
+        <button type="button" className="close" aria-label={gameCopy.close} onClick={onClose}>
+          ×
+        </button>
+      ) : null}
     </header>
   );
 }
 
-function Shell({ scale, screen, children }: { scale: number; screen: string; children: ReactNode }) {
+function Shell({ scale, screen, headless = false, children }: { scale: number; screen: string; headless?: boolean; children: ReactNode }) {
   return (
     <div className="stage-fit" style={{ transform: `scale(${scale})` }} data-testid="game-screen" data-screen={screen}>
       <div className="stage">
-        <div className="modal">{children}</div>
+        <div className={headless ? 'modal is-headless' : 'modal'}>{children}</div>
       </div>
     </div>
   );
@@ -368,7 +379,9 @@ function Aisle({
   onRelease,
   onTouchStart,
   onTouchEnd,
+  aisleRef,
 }: {
+  aisleRef?: React.Ref<HTMLDivElement>;
   view: GameView;
   aimLane: number;
   roll: number;
@@ -390,14 +403,14 @@ function Aisle({
     <>
       <div className="hud">
         <p className="timer" data-testid="game-time">{gameCopy.clock(view.secondsLeft)}</p>
-        <div className="scores" aria-live="polite">
+        <div className="scores">
           <span className="score-pill you is-pop" key={view.score} data-testid="game-score">{gameCopy.youScore(view.score)}</span>
-          <span className="score-pill rival" data-testid="game-rival">{gameCopy.rivalScore(view.rival.present ? view.rival.score : 0)}</span>
+          <span className="score-pill rival" data-testid="game-rival">{view.rival.present ? gameCopy.rivalScore(view.rival.score) : gameCopy.rivalNoneShort}</span>
         </div>
         <span className="aisle-tag">{gameCopy.aisle(aisleNumber(view.seed))}</span>
       </div>
       {interactive ? (
-        <p className={`play-call ${nextCue(view, aimLane).tone}`} role="status" data-testid="game-call">
+        <p className={`play-call ${nextCue(view, aimLane).tone}`} data-testid="game-call">
           {nextCue(view, aimLane).text}
         </p>
       ) : null}
@@ -406,6 +419,8 @@ function Aisle({
         role="group"
         aria-label={gameCopy.aisle(aisleNumber(view.seed))}
         data-testid="game-aisle"
+        ref={aisleRef}
+        tabIndex={-1}
         data-player-lane={view.lane}
         data-step={view.step}
         onTouchStart={onTouchStart}
@@ -453,7 +468,10 @@ function Aisle({
       </div>
       {interactive ? (
         <>
-        <p className="how-to">{gameCopy.howTo}</p>
+        <p className="how-to">
+          <span className="how-desk">{gameCopy.howTo}</span>
+          <span className="how-touch">{gameCopy.howToTouch}</span>
+        </p>
         <div className="controls">
           <button type="button" className="ctrl left" data-testid="game-left" aria-keyshortcuts="ArrowLeft" onClick={onLeft} onPointerDown={onHoldLeft} onPointerUp={onRelease} onPointerCancel={onRelease}>
             <span className="keycap"><Arrow dir="left" /></span>
@@ -473,7 +491,26 @@ function Aisle({
   );
 }
 
-export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) {
+export interface InitialGhost {
+  seed: string;
+  present: boolean;
+  score: number;
+}
+
+export function PlayRunner({
+  seed,
+  embed,
+  host,
+  initialGhost,
+}: {
+  seed?: string;
+  embed?: boolean;
+  host?: string;
+  initialGhost?: InitialGhost;
+}) {
+  // Framed by the shop the page keeps its close button, which is the shop's only
+  // way to dismiss it. Framed by the arena the parent owns the chrome.
+  const headless = Boolean(embed) && host !== 'shop';
   const scale = useScale();
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<'intro' | 'loading' | 'playing' | 'over' | 'error'>('intro');
@@ -484,9 +521,15 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
   const roll = useRoll(view?.step ?? 0, phase === 'playing', reduced);
   const [verified, setVerified] = useState(false);
   const [category, setCategory] = useState<PrizeCategoryId>('yerba');
-  const [previewSeed, setPreviewSeed] = useState(seed ?? '');
-  const [previewScore, setPreviewScore] = useState(0);
+  const [previewSeed, setPreviewSeed] = useState(initialGhost?.seed ?? seed ?? '');
+  const [previewScore, setPreviewScore] = useState(initialGhost?.score ?? 0);
+  const [previewPresent, setPreviewPresent] = useState(initialGhost?.present ?? false);
   const [live, setLive] = useState('');
+  const [announce, setAnnounce] = useState('');
+  const aisleEl = useRef<HTMLDivElement | null>(null);
+  const resultEl = useRef<HTMLHeadingElement | null>(null);
+  const startEl = useRef<HTMLHeadingElement | null>(null);
+  const milestone = useRef({ hundreds: 0, passed: false });
   const held = useRef<Direction>('stay');
   const starting = useRef(false);
   const queued = useRef<Direction | null>(null);
@@ -518,6 +561,7 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
         if (stop) return;
         if (typeof json.seed === 'string') setPreviewSeed(json.seed);
         setPreviewScore(json.present ? Number(json.score ?? 0) : 0);
+        setPreviewPresent(Boolean(json.present));
       })
       .catch(() => {});
     return () => {
@@ -569,7 +613,7 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
         return;
       }
       setPhase('over');
-      setLive(next.status === 'crashed' ? gameCopy.gathered : next.score > (tapeRef.current ? replayScore(tapeRef.current) : -1) ? gameCopy.winBadge : gameCopy.behind);
+      setLive(next.status === 'crashed' ? gameCopy.crashedLive : next.score > (tapeRef.current ? replayScore(tapeRef.current) : -1) ? gameCopy.winBadge : gameCopy.behind);
       void finish(next);
     };
     timer = window.setTimeout(tick, STEP_MS);
@@ -577,6 +621,32 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
       stopped = true;
       window.clearTimeout(timer);
     };
+  }, [phase]);
+
+  // Screen readers get a few milestones, not a line for every pickup.
+  useEffect(() => {
+    if (phase !== 'playing' || !view) {
+      if (phase !== 'playing') milestone.current = { hundreds: 0, passed: false };
+      return;
+    }
+    const m = milestone.current;
+    if (view.rival.present && !m.passed && view.score > view.rival.finalScore) {
+      m.passed = true;
+      setAnnounce(gameCopy.passedRival);
+      return;
+    }
+    const hundreds = Math.floor(view.score / 100);
+    if (hundreds > m.hundreds) setAnnounce(gameCopy.milestone(view.score));
+    m.hundreds = hundreds;
+  }, [view, phase]);
+
+  // Focus follows the screen: into the aisle when the run opens, onto the result
+  // headline when it ends, and back to the title when they start over.
+  const returned = useRef(false);
+  useEffect(() => {
+    if (phase === 'playing') aisleEl.current?.focus({ preventScroll: true });
+    else if (phase === 'over') resultEl.current?.focus({ preventScroll: true });
+    else if (phase === 'intro' && returned.current) startEl.current?.focus({ preventScroll: true });
   }, [phase]);
 
   function chosenPrize(): GamePrizeMessage {
@@ -714,11 +784,13 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
 
   if (phase === 'playing' || (phase === 'loading' && view)) {
     return (
-      <Shell scale={scale} screen="play">
-        <Header onClose={close} />
+      <Shell scale={scale} screen="play" headless={headless}>
+        {headless ? null : <Header onClose={close} />}
         <div className="body body-play">
+          <p className="sr-only" aria-live="polite" data-testid="game-announce">{announce}</p>
           {view ? (
             <Aisle
+              aisleRef={aisleEl}
               view={view}
               aimLane={aimLane}
               roll={roll}
@@ -739,7 +811,12 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
                 if (start == null || end == null) return;
                 const delta = end - start;
                 if (delta > 36) shift('right');
-                if (delta < -36) shift('left');
+                else if (delta < -36) shift('left');
+                else {
+                  // A short tap steers toward the side of the aisle that was touched.
+                  const box = event.currentTarget.getBoundingClientRect();
+                  shift(end < box.left + box.width / 2 ? 'left' : 'right');
+                }
               }}
             />
           ) : null}
@@ -750,16 +827,18 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
 
   if (phase === 'over' && view) {
     const crashed = view.status === 'crashed';
-    const mine = crashed ? view.gathered : view.score;
-    const theirs = view.rival.present ? view.rival.finalScore : 0;
+    // The server scores a crash as 0, so that is what the screen says.
+    const mine = crashed ? 0 : view.score;
+    const rivalPresent = view.rival.present;
+    const theirs = rivalPresent ? view.rival.finalScore : 0;
     const missing = Math.max(1, theirs - mine + 1);
     const headline = won ? gameCopy.winBadge : crashed ? gameCopy.loseCrashTitle : gameCopy.loseBehindTitle;
-    const lead = won ? gameCopy.winLead(mine) : crashed ? gameCopy.loseCrashLead(mine) : gameCopy.loseBehindLead(missing);
+    const lead = won ? gameCopy.winLead(mine) : crashed ? gameCopy.loseCrashLead : gameCopy.loseBehindLead(missing);
     const youLead = won || (!crashed && mine >= theirs);
     return (
       <div className="result" data-testid="game-screen" data-screen={won ? 'win' : 'end'}>
-        <div className="result-inner">
-          <Header onClose={close} />
+        <div className={headless ? 'result-inner is-headless' : 'result-inner'}>
+          {headless ? null : <Header onClose={close} />}
           <div className="result-body">
             <p className="sr-only" aria-live="polite" data-testid="game-live">{live}</p>
             <h1 className="result-game">{gameCopy.title}</h1>
@@ -771,19 +850,19 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
                 data-testid="game-win-art"
               />
               <span className="result-chip">{won ? gameCopy.won : gameCopy.loseKicker}</span>
-              <h2 className="result-title">{headline}</h2>
+              <h2 className="result-title" ref={resultEl} tabIndex={-1}>{headline}</h2>
               <p className="result-lead">{lead}</p>
             </section>
             <div className="result-vs">
               <div className={youLead ? 'score-card is-lead' : 'score-card'}>
                 <div className="who">{gameCopy.youTag}</div>
                 <div className="pts" data-testid="game-score">{gameCopy.pts(mine)}</div>
-                {crashed ? <div className="aisle-mini">{gameCopy.gathered}</div> : null}
+                {crashed ? <div className="aisle-mini">{gameCopy.crashed}</div> : null}
               </div>
               <span className="vs-chip" aria-hidden="true">{gameCopy.vs}</span>
               <div className={youLead ? 'score-card' : 'score-card is-ahead'}>
                 <div className="who">{gameCopy.rivalTag}</div>
-                <div className="pts" data-testid="game-rival">{gameCopy.pts(theirs)}</div>
+                <div className="pts" data-testid="game-rival">{rivalPresent ? gameCopy.pts(theirs) : gameCopy.rivalNone}</div>
                 <div className="aisle-mini">{gameCopy.aisle(aisleNumber(view.seed))}</div>
               </div>
             </div>
@@ -809,7 +888,7 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
                 {gameCopy.goShop}
               </a>
             )}
-            <button type="button" className="btn-again" data-testid="game-again" onClick={() => { starting.current = false; setPhase('intro'); setView(null); }}>
+            <button type="button" className="btn-again" data-testid="game-again" onClick={() => { starting.current = false; returned.current = true; setPhase('intro'); setView(null); }}>
               {gameCopy.another}
             </button>
           </div>
@@ -819,10 +898,10 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
   }
 
   return (
-    <Shell scale={scale} screen="start">
-      <Header onClose={close} />
+    <Shell scale={scale} screen="start" headless={headless}>
+      {headless ? null : <Header onClose={close} showClose={embed} />}
       <div className="body body-start">
-        <h1>{gameCopy.title}</h1>
+        <h1 ref={startEl} tabIndex={-1}>{gameCopy.title}</h1>
         <p className="subtitle">{gameCopy.lead}</p>
         {phase === 'error' ? <p className="alert" role="alert">{gameCopy.openFail}</p> : null}
         {phase === 'loading' ? <p className="status-note" role="status">{gameCopy.loading}</p> : null}
@@ -833,8 +912,8 @@ export function PlayRunner({ seed, embed }: { seed?: string; embed?: boolean }) 
           <div>
             <div className="rival-card">
               <div className="rival-label">{gameCopy.challenge}</div>
-              <div className="rival-score" data-testid="game-rival">{gameCopy.rivalScore(previewScore)}</div>
-              <div className="rival-meta">{gameCopy.aisleMeta(number)}</div>
+              <div className="rival-score" data-testid="game-rival">{previewPresent ? gameCopy.rivalScore(previewScore) : gameCopy.rivalNoneTitle}</div>
+              <div className="rival-meta">{previewPresent ? gameCopy.aisleMeta(number) : gameCopy.aisleOpen(number)}</div>
             </div>
             <div className="picker-block">
               <div className="picker-label">{gameCopy.pick}</div>
@@ -890,6 +969,7 @@ export function WatchRunner({ gameId }: { gameId: string }) {
   useEffect(() => {
     let stopped = false;
     let timer = 0;
+    let misses = 0;
     const tick = async () => {
       if (stopped) return;
       try {
@@ -898,8 +978,13 @@ export function WatchRunner({ gameId }: { gameId: string }) {
           headers: { accept: 'application/json' },
         });
         if (stopped) return;
-        if (res.status === 404) setMissing(true);
-        else if (res.ok) {
+        if (res.status === 404) {
+          misses += 1;
+          setMissing(true);
+          // A run that is not there after a few tries is not coming. Stop asking.
+          if (misses >= 4) return;
+        } else if (res.ok) {
+          misses = 0;
           setMissing(false);
           setView(asView((await res.json()) as Record<string, unknown>));
         }

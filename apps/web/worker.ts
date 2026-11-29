@@ -4,6 +4,7 @@ import handler from "vinext/server/fetch-handler";
 import { applyContractIdBindings } from "./lib/contract-ids.ts";
 import { sweepCustodyRefunds } from "./lib/custody-sweep.ts";
 import { runInDbRequest } from "./lib/db.ts";
+import { withManifestCharset } from "./lib/game/manifest-headers.ts";
 import { proxyPostHog } from "./lib/posthog-proxy.ts";
 import { applyRpcUrlBindings } from "./lib/rpc-url.ts";
 
@@ -37,7 +38,7 @@ export default {
     const proxied = proxyPostHog(request);
     if (proxied) return proxied;
     applyRequestEnv(cfEnv);
-    return runInDbRequest(() => fetchHandler.fetch(request, cfEnv, ctx));
+    return runInDbRequest(async () => withManifestCharset(request, await fetchHandler.fetch(request, cfEnv, ctx)));
   },
   scheduled(_controller: unknown, cfEnv: unknown, ctx: { waitUntil(promise: Promise<unknown>): void }) {
     applyRequestEnv(cfEnv);

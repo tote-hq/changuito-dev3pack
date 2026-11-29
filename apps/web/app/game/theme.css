@@ -790,6 +790,10 @@
   margin: 0;
 }
 
+/* Phone-only pieces stay out of the desktop card. */
+.chg-game-root .how-touch,
+.chg-game-root .floor-tall { display: none; }
+
 /* Result screen: plain colors, one column, no stage scaling. */
 .chg-game-root .result {
   position: absolute;
@@ -1010,6 +1014,308 @@
   outline: 3px solid var(--espresso);
   outline-offset: 3px;
 }
+
+/*
+ * Portrait phones, small tablets, landscape phones and a desktop zoomed to 200 percent:
+ * no scaled 1080x810 card, because a scaled card shrinks every target below 24px. The game fills the
+ * visible viewport (dvh keeps it clear of the Safari toolbars), keeps clear of the
+ * notch and the home bar, stacks the start screen, and gives the aisle the height.
+ * Desktop and landscape keep the card above. CSS only, so nothing flashes on load.
+ */
+@media (max-width: 820px) and (orientation: portrait), (max-width: 600px), (orientation: landscape) and (max-height: 540px) {
+  .chg-game-root {
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    align-items: stretch;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chg-game-root .stage-fit {
+    width: 100%;
+    height: 100%;
+    transform: none !important;
+  }
+  .chg-game-root .stage {
+    width: 100%;
+    height: 100%;
+    background: var(--cream);
+  }
+  .chg-game-root .stage::before { display: none; }
+  .chg-game-root .modal {
+    width: 100%;
+    max-width: 560px;
+    height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--cream);
+  }
+
+  .chg-game-root .header {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+    gap: 10px;
+    background: var(--cream);
+  }
+  .chg-game-root .result .header { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+  /* Tall phones: the result block sits in the middle, short ones scroll. */
+  .chg-game-root .result-body > :first-child { margin-top: auto; }
+  .chg-game-root .result-body > :last-child { margin-bottom: auto; }
+  .chg-game-root .result-mascot { height: clamp(110px, 25dvh, 220px); }
+  .chg-game-root .wordmark { height: 30px; }
+  .chg-game-root .badge {
+    min-width: 0;
+    height: 28px;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chg-game-root .close {
+    width: 48px;
+    height: 48px;
+    border: 2px solid var(--espresso);
+    flex: 0 0 auto;
+  }
+
+  .chg-game-root .body { padding: 12px 16px 0; }
+  .chg-game-root .body-start {
+    justify-content: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chg-game-root h1 { font-size: clamp(26px, 7.4vw, 34px); line-height: 1.08; text-wrap: balance; }
+  .chg-game-root .subtitle { font-size: 15px; margin-top: 6px; }
+
+  .chg-game-root .hero-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .chg-game-root .mascot-wrap { height: clamp(120px, 24dvh, 220px); }
+  .chg-game-root .mascot { height: clamp(112px, 23dvh, 210px); max-width: 100%; }
+  .chg-game-root .mascot-wrap::after { width: 120px; height: 16px; bottom: 4px; }
+  .chg-game-root .rival-card { padding: 14px 16px 12px; border: 2px solid var(--espresso); }
+  .chg-game-root .rival-label { color: #3B525C; }
+  .chg-game-root .rival-score { font-size: 26px; }
+  .chg-game-root .rival-meta { font-size: 14px; }
+  .chg-game-root .picker-block { margin-top: 12px; }
+  .chg-game-root .picker-label { font-size: 15px; margin-bottom: 8px; }
+  .chg-game-root .pills { grid-template-columns: 1fr; gap: 10px; }
+  .chg-game-root .pill {
+    min-height: 64px;
+    padding: 10px 14px;
+    border: 2px solid rgba(42, 26, 20, 0.35);
+  }
+  /* Selected is a white card with an espresso rim, never a yellow panel. */
+  .chg-game-root .pill.selected {
+    background: #FFFFFF;
+    border-color: var(--espresso);
+    box-shadow: 0 4px 0 var(--sunflower);
+  }
+  .chg-game-root .pill-sub { font-size: 13.5px; }
+
+  .chg-game-root .cta-wrap {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin: auto -16px 0;
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+    background: var(--cream);
+    border-top: 1px solid rgba(42, 26, 20, 0.1);
+    gap: 0;
+  }
+  .chg-game-root .cta-wrap::before { content: ""; display: block; height: 0; }
+  .chg-game-root .cta-wrap .cta {
+    width: 100%;
+    min-height: 62px;
+    font-size: 24px;
+    background: var(--espresso);
+    color: var(--cream);
+    box-shadow: 0 5px 0 var(--sunflower);
+  }
+  .chg-game-root .cta-wrap .hint { display: none; }
+
+  /* Play: a compact two-row HUD, a tall aisle, thumb-sized controls. */
+  .chg-game-root .body-play {
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 0;
+  }
+  .chg-game-root .hud {
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "timer tag" "scores scores";
+    gap: 8px 10px;
+    padding-bottom: 8px;
+  }
+  .chg-game-root .timer {
+    grid-area: timer;
+    font-size: 30px;
+    min-width: 96px;
+    padding: 5px 12px 1px;
+    border: 2px solid var(--espresso);
+  }
+  .chg-game-root .aisle-tag {
+    grid-area: tag;
+    justify-self: end;
+    height: 40px;
+    font-size: 14px;
+    border-color: var(--aisle-deep);
+  }
+  .chg-game-root .scores {
+    grid-area: scores;
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 8px;
+  }
+  .chg-game-root .score-pill {
+    min-height: 40px;
+    padding: 4px 10px;
+    justify-content: center;
+    font-size: 14.5px;
+    border: 2px solid rgba(42, 26, 20, 0.3);
+    min-width: 0;
+  }
+  .chg-game-root .score-pill.you { background: #FFFFFF; border-color: var(--espresso); }
+  .chg-game-root .score-pill.rival { border-color: #3B525C; }
+  .chg-game-root .play-call {
+    font-size: 20px;
+    margin: 0 0 6px;
+    padding: 6px 16px 3px;
+    border: 2px solid var(--espresso);
+  }
+  .chg-game-root .play-call.grab { background: #FFFFFF; box-shadow: 0 3px 0 var(--sunflower); }
+  .chg-game-root .play-call.danger { box-shadow: 0 0 0 3px rgba(224, 122, 95, 0.55); }
+  .chg-game-root .how-desk { display: none; }
+  .chg-game-root .how-touch { display: inline; }
+  .chg-game-root .how-to { font-size: 13.5px; margin: 6px 0 0; }
+
+  .chg-game-root .aisle {
+    --lane-k: 1.08;
+    min-height: 220px;
+    border: 2px solid var(--espresso);
+    border-radius: 18px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .chg-game-root .floor-wide { display: none; }
+  .chg-game-root .floor-tall { display: inline; }
+  .chg-game-root .lane-dashes { display: none; }
+  .chg-game-root .shelf { width: 8%; padding: 10px 2px; overflow: hidden; }
+  .chg-game-root .shelf-row { gap: 1px; height: 16%; border-bottom-width: 4px; transform: scale(0.55); transform-origin: center bottom; }
+  .chg-game-root .actor.player .sprite { height: clamp(110px, 25dvh, 210px); max-width: 100%; }
+  .chg-game-root .actor.player { bottom: 10px; }
+  .chg-game-root .ring { width: 86px; height: 26px; border-width: 3px; }
+  .chg-game-root .actor.ghost { bottom: 50%; }
+  .chg-game-root .actor.ghost .sprite { height: clamp(64px, 13dvh, 104px); }
+  .chg-game-root .ghost-dash { width: 76px; height: 22px; }
+  .chg-game-root .tag { font-size: 10.5px; padding: 2px 7px; }
+  .chg-game-root .tag.rival { font-size: 9.5px; max-width: 96px; }
+  .chg-game-root .item-svg { width: 52px; height: 52px; }
+  .chg-game-root .pop { font-size: 16px; }
+
+  .chg-game-root .controls {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding-top: 10px;
+  }
+  .chg-game-root .ctrl {
+    height: 76px;
+    min-height: 76px;
+    border-radius: 20px;
+    border: 2px solid var(--espresso);
+    font-size: 19px;
+    font-family: "Baloo 2", sans-serif;
+    font-weight: 800;
+    touch-action: manipulation;
+    box-shadow: 0 4px 0 var(--espresso);
+    padding: 0 10px;
+  }
+  .chg-game-root .ctrl.left,
+  .chg-game-root .ctrl.right { min-width: 0; justify-self: stretch; }
+  .chg-game-root .ctrl:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--espresso); }
+  .chg-game-root .ctrl .keycap { width: 34px; height: 34px; border-radius: 10px; border: 2px solid var(--espresso); }
+  .chg-game-root .controls .status-note { grid-column: 1 / -1; grid-row: 2; }
+  .chg-game-root .status-note { font-size: 13.5px; }
+}
+
+/* Short phones (iPhone SE, 360x640 class): trade art height for room. */
+@media (max-width: 820px) and (orientation: portrait) and (max-height: 700px) {
+  .chg-game-root h1 { font-size: 26px; }
+  .chg-game-root .subtitle { display: none; }
+  .chg-game-root .mascot-wrap { height: 112px; }
+  .chg-game-root .mascot { height: 106px; }
+  .chg-game-root .ctrl { height: 64px; min-height: 64px; }
+  .chg-game-root .play-call { font-size: 18px; padding-top: 4px; }
+  .chg-game-root .how-to { display: none; }
+}
+
+/* Very narrow: the badge is the first thing to give way. */
+@media (max-width: 380px) and (orientation: portrait) {
+  .chg-game-root .badge { display: none; }
+  .chg-game-root .result .badge { display: none; }
+}
+
+/* Short landscape (a phone on its side, or 200 percent zoom on a laptop): the aisle takes the left, the HUD and the steering the right. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .chg-game-root .modal { max-width: none; }
+  .chg-game-root .header {
+    padding: calc(6px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 6px calc(14px + env(safe-area-inset-left, 0px));
+  }
+  .chg-game-root .result .header {
+    padding: calc(6px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 6px calc(14px + env(safe-area-inset-left, 0px));
+  }
+  .chg-game-root .wordmark { height: 26px; }
+  .chg-game-root .close { width: 44px; height: 44px; }
+  .chg-game-root .body { padding: 8px calc(16px + env(safe-area-inset-right, 0px)) 0 calc(16px + env(safe-area-inset-left, 0px)); }
+  .chg-game-root h1 { font-size: 26px; }
+  .chg-game-root .subtitle { display: none; }
+  .chg-game-root .hero-row { grid-template-columns: minmax(110px, 28%) 1fr; gap: 16px; margin-top: 8px; }
+  .chg-game-root .mascot-wrap { height: clamp(96px, 38dvh, 170px); }
+  .chg-game-root .mascot { height: clamp(90px, 36dvh, 160px); }
+  .chg-game-root .pills { grid-template-columns: 1fr 1fr; }
+  .chg-game-root .cta-wrap { margin-left: calc(-16px - env(safe-area-inset-left, 0px)); margin-right: calc(-16px - env(safe-area-inset-right, 0px)); padding-top: 8px; }
+  .chg-game-root .cta-wrap .cta { min-height: 56px; font-size: 22px; max-width: 420px; }
+  .chg-game-root .modal.is-headless .body { padding-top: 10px; }
+
+  .chg-game-root .body-play {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(210px, 36%);
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: "aisle hud" "aisle call" "aisle how" "aisle controls";
+    column-gap: 12px;
+    padding: 6px calc(12px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  }
+  .chg-game-root .body-play > .hud { grid-area: hud; padding-bottom: 6px; }
+  .chg-game-root .body-play > .play-call { grid-area: call; justify-self: stretch; margin-bottom: 6px; }
+  .chg-game-root .body-play > .aisle { grid-area: aisle; min-height: 0; }
+  .chg-game-root .body-play > .how-to { display: none; }
+  .chg-game-root .body-play > .controls { grid-area: controls; align-self: end; padding-top: 6px; }
+  .chg-game-root .body-play > .status-note { grid-area: controls; align-self: end; }
+  .chg-game-root .scores { grid-template-columns: 1fr; gap: 6px; }
+  .chg-game-root .score-pill { min-height: 36px; }
+  .chg-game-root .timer { font-size: 26px; min-width: 84px; }
+  .chg-game-root .ctrl { height: 64px; min-height: 64px; font-size: 17px; }
+  .chg-game-root .controls .status-note { font-size: 12.5px; }
+  .chg-game-root .actor.player .sprite { height: clamp(90px, 38dvh, 170px); }
+  .chg-game-root .actor.ghost .sprite { height: clamp(56px, 18dvh, 90px); }
+  .chg-game-root .result-inner.is-headless .result-body { padding-top: 10px; }
+}
+
+/* Headless embed on a phone still clears the notch. */
+@media (max-width: 820px) and (orientation: portrait), (max-width: 600px) {
+  .chg-game-root .modal.is-headless .body { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+  .chg-game-root .result-inner.is-headless .result-body { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+}
+
+/* Programmatic focus lands on these; the ring is for keyboard users on real controls. */
+.chg-game-root .aisle:focus,
+.chg-game-root h1:focus,
+.chg-game-root .result-title:focus { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .chg-game-root .actor,

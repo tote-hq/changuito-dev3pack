@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { adminDocumentCsp, decideAdmin } from './lib/admin/gate';
 import { GAME_CORS } from './lib/game/cors';
-import { GAME_PUBLIC_ORIGIN, isGameOnlyHost, isGamePage, isGamePublicPath } from './lib/game/host';
+import { GAME_PUBLIC_ORIGIN, GAME_SURFACE_HEADER, isGameOnlyHost, isGamePage, isGamePublicPath } from './lib/game/host';
+import { PREVIEW_BOT_UA, previewBotMayFetch } from './lib/game/previews';
 import { GAME_TITLE } from './lib/game/title';
 import { isGameApi } from './lib/game/gate';
 import {
@@ -26,6 +27,18 @@ function humansOnly(message: string) {
 function withAdminCsp(res: NextResponse): NextResponse {
   res.headers.set('Content-Security-Policy', adminDocumentCsp());
   return res;
+}
+
+/**
+ * Continue the request. A game page carries a request header the root layout
+ * reads to write lang="es" in the server HTML instead of the shop's choice.
+ */
+function nextFor(req: NextRequest, path: string): NextResponse {
+  const headers = new Headers(req.headers);
+  if (isGamePage(path)) headers.set(GAME_SURFACE_HEADER, '1');
+  else if (headers.has(GAME_SURFACE_HEADER)) headers.delete(GAME_SURFACE_HEADER);
+  else return NextResponse.next();
+  return NextResponse.next({ request: { headers } });
 }
 
 export async function middleware(req: NextRequest) {
@@ -72,7 +85,7 @@ export async function middleware(req: NextRequest) {
       });
     }
     // The player page and the spectator page carry no shopper session.
-    if (isGamePage(path)) return NextResponse.next();
+    if (isGamePage(path)) return nextFor(req, path);
   }
 
   // The agent manifest is a public document. Byte Arena fetches it with no browser.
@@ -92,6 +105,14 @@ export async function middleware(req: NextRequest) {
   }
 
   const ua = req.headers.get('user-agent') ?? '';
+  // A link-preview crawler reads the game page and its image. Everything else is closed to it.
+  if (!AI_BOT_UA.test(ua) && PREVIEW_BOT_UA.test(ua)) {
+    if (previewBotMayFetch(path, req.method)) return nextFor(req, path);
+    return new NextResponse('Solo humanos.', {
+      status: 403,
+      headers: { 'content-type': 'text/plain; charset=utf-8', ...PRIVATE_NO_STORE },
+    });
+  }
   if (AI_BOT_UA.test(ua)) {
     return new NextResponse('Solo humanos.', {
       status: 403,
@@ -124,7 +145,7 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  const res = NextResponse.next();
+  const res = nextFor(req, path);
   if (path.startsWith('/api/')) res.headers.set('Cache-Control', 'private, no-store');
   return res;
 }

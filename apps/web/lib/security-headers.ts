@@ -1,6 +1,7 @@
 import { ANALYTICS_IDS, type AnalyticsIds } from './analytics.ts';
 import { DEPLOYMENTS, NETWORK_IDS } from './deployments.ts';
 import { STOREFRONT_ORIGINS } from './storefront.ts';
+import { GAME_PARENT_ORIGINS } from './game/host.ts';
 
 /**
  * Response headers for the shopper, mirroring www's (apps/landing/lib/csp.ts).
@@ -146,8 +147,7 @@ export function fixtureSecurityHeaders(
  * The minute can be framed by this shop and by the Byte Arena spectator host.
  * The rest of the shop stays `frame-ancestors 'none'`.
  */
-export const GAME_FRAME_ANCESTORS =
-  "'self' https://app.bytearena.fun https://bytearena.fun https://www.bytearena.fun";
+export const GAME_FRAME_ANCESTORS = `'self' ${GAME_PARENT_ORIGINS.join(' ')}`;
 
 export function gameSecurityHeaders(
   nodeEnv: string | undefined = process.env.NODE_ENV,
