@@ -16,7 +16,7 @@ You talk to Changuito, send a voice note, or share a photo of your list. It sear
 | **Repository** | [github.com/tote-hq/changuito-dev3pack](https://github.com/tote-hq/changuito-dev3pack) (MIT) |
 | **Reviewing this?** | **[docs/judges.md](docs/judges.md)** (a 15 minute path through the live demo and the repo) |
 | **Program ID (devnet)** | [`uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL`](https://explorer.solana.com/address/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet) |
-| **Demo video** | `<pending public URL>` |
+| **Demo video** | [youtu.be/RoGFLvwj3xw](https://youtu.be/RoGFLvwj3xw) |
 
 This README is written for the [Dev3pack Solana Build Challenge](https://hack.dev3pack.xyz/) (27-29 November 2026). Open the live links in a browser.
 
