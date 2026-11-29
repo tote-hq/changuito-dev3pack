@@ -2,7 +2,9 @@ import { bindings, defineConfig, defineWorker } from 'cf/config';
 
 // Which Postgres this Worker reaches is a decision, not a default. No id, no
 // binding, and the id is never written into this file. Secrets stay on the
-// dashboard. This file only declares ASSETS, NODE_ENV, and Hyperdrive.
+// dashboard. This file declares ASSETS, NODE_ENV, Hyperdrive, and the
+// SANDBOX_RAMP_TOKEN secret name with no value. A deploy that omits the name
+// drops the dashboard secret. The value is never written here.
 const hyperdriveId = process.env.CHG_HYPERDRIVE_ID?.trim();
 
 export default defineConfig({
@@ -29,6 +31,9 @@ export default defineConfig({
       // The app reads NODE_ENV at runtime. On a Worker, process.env holds the
       // bindings.
       NODE_ENV: bindings.text('production'),
+      // Name only. applyPayBindings copies the dashboard value onto
+      // process.env before the page calls rampFromEnv.
+      SANDBOX_RAMP_TOKEN: bindings.secret(),
       ...(hyperdriveId ? { HYPERDRIVE: bindings.hyperdrive({ id: hyperdriveId }) } : {}),
     },
   }),

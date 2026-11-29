@@ -1,4 +1,7 @@
-import type { OrderResult, PublicStatus, QuoteResult, Ramp } from './ramp.ts';
+import type { OrderResult, PublicStatus, QuoteResult, Ramp, UnavailableReason } from './ramp.ts';
+
+/** Public Unavailable sentence. The machine reason stays off this string. */
+export const UNAVAILABLE_COPY = 'The payment service is unavailable. Nothing was charged.';
 
 export const CONCEPT = "Pay a friend's supermarket cart";
 /** One sandbox order cannot buy more than this many USDC. */
@@ -29,7 +32,7 @@ export type View =
   | { kind: 'expired' }
   | { kind: 'over_limit' }
   | { kind: 'under_minimum' }
-  | { kind: 'unavailable' }
+  | { kind: 'unavailable'; reason: UnavailableReason }
   | {
       kind: 'pay';
       concept: string;
@@ -59,7 +62,7 @@ export async function openFunding(row: Row | null, queryWallet: string, now: Dat
       return { view: { kind: 'over_limit' }, patch: null };
     }
     if (quote.reason === 'too_small') return { view: { kind: 'under_minimum' }, patch: null };
-    return { view: { kind: 'unavailable' }, patch: null };
+    return { view: { kind: 'unavailable', reason: quote.reason }, patch: null };
   }
   if (quote.usdc > USDC_CAP) return { view: { kind: 'over_limit' }, patch: null };
 
@@ -68,7 +71,7 @@ export async function openFunding(row: Row | null, queryWallet: string, now: Dat
     wallet: row.wallet,
     idempotencyKey: row.id,
   });
-  if (!order.ok) return { view: { kind: 'unavailable' }, patch: null };
+  if (!order.ok) return { view: { kind: 'unavailable', reason: order.reason }, patch: null };
 
   const patch: Patch = {
     ramp_order_id: order.id,
@@ -91,7 +94,9 @@ export async function openFunding(row: Row | null, queryWallet: string, now: Dat
 }
 
 function payView(row: Row): View {
-  if (!row.ramp_order_id || !row.ramp_link || row.quoted_usdc === null) return { kind: 'unavailable' };
+  if (!row.ramp_order_id || !row.ramp_link || row.quoted_usdc === null) {
+    return { kind: 'unavailable', reason: 'partial_row' };
+  }
   return {
     kind: 'pay',
     concept: row.concept,

@@ -1,7 +1,17 @@
-import { openFunding } from '../../../lib/funding.ts';
-import { rampFromEnv } from '../../../lib/ramp.ts';
+import { openFunding, UNAVAILABLE_COPY } from '../../../lib/funding.ts';
+import { rampFromEnv, type UnavailableReason } from '../../../lib/ramp.ts';
 import { getStore } from '../../../lib/store.ts';
 import { StatusLine } from './status.tsx';
+
+function unavailablePage(id: string, reason: UnavailableReason) {
+  console.warn(`pay.unavailable reason=${reason} id=${id}`);
+  return (
+    <main>
+      <h1>Unavailable</h1>
+      <p>{UNAVAILABLE_COPY}</p>
+    </main>
+  );
+}
 
 export default async function FundingPage({
   params,
@@ -12,14 +22,7 @@ export default async function FundingPage({
 }) {
   const { id } = await params;
   const { wallet = '' } = await searchParams;
-  if (!process.env.DATABASE_URL) {
-    return (
-      <main>
-        <h1>Unavailable</h1>
-        <p>The payment service is unavailable. Nothing was charged.</p>
-      </main>
-    );
-  }
+  if (!process.env.DATABASE_URL) return unavailablePage(id, 'no_db');
   const store = getStore();
   const row = await store.get(id);
   const opened = await openFunding(row, wallet, new Date(), rampFromEnv());
@@ -66,14 +69,7 @@ export default async function FundingPage({
       </main>
     );
   }
-  if (view.kind === 'unavailable') {
-    return (
-      <main>
-        <h1>Unavailable</h1>
-        <p>The payment service is unavailable. Nothing was charged.</p>
-      </main>
-    );
-  }
+  if (view.kind === 'unavailable') return unavailablePage(id, view.reason);
 
   return (
     <main>
