@@ -121,6 +121,17 @@ export interface WalletCopy {
   linkAria: string;
   /** After Salir, until the next attempt. */
   signedOut: string;
+  /** Header button when signed out. */
+  signIn: string;
+  signInAria: string;
+  /** Header button when signed in. Visible label, not only the aria name. */
+  signOut: string;
+  chooserTitle: string;
+  modeReal: string;
+  modeTest: string;
+  chooserRealLead: string;
+  chooserTestLead: string;
+  modeUnavailable: string;
 }
 
 export interface PaymentCopy {
@@ -425,6 +436,15 @@ const ES: UiCopy = {
     linkCta: 'Conectar cuenta',
     linkAria: 'Conectar cuenta de este teléfono para firmar',
     signedOut: 'Saliste. Cuando quieras, volvé a entrar.',
+    signIn: 'Iniciar sesión',
+    signInAria: 'Iniciar sesión',
+    signOut: 'Salir',
+    chooserTitle: '¿Cómo querés entrar?',
+    modeReal: 'Modo real',
+    modeTest: 'Modo pruebas',
+    chooserRealLead: 'Entrá con tu cuenta. Los pagos salen de tu USDC.',
+    chooserTestLead: 'Entrá con tu cuenta en la red de prueba. No es plata real.',
+    modeUnavailable: 'Este modo no está disponible ahora.',
   },
   payment: {
     aria: 'Confirmar el pago',
@@ -701,6 +721,15 @@ const EN: UiCopy = {
     linkCta: 'Connect wallet',
     linkAria: 'Connect wallet on this phone to sign',
     signedOut: 'You signed out. You can sign in again whenever you want.',
+    signIn: 'Sign in',
+    signInAria: 'Sign in',
+    signOut: 'Sign out',
+    chooserTitle: 'How do you want to sign in?',
+    modeReal: 'Real mode',
+    modeTest: 'Test mode',
+    chooserRealLead: 'Sign in with your account. Payments come from your USDC.',
+    chooserTestLead: 'Sign in with your account on the test network. This is not real money.',
+    modeUnavailable: 'This mode is not available right now.',
   },
   payment: {
     aria: 'Confirm the payment',

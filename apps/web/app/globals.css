@@ -1164,13 +1164,15 @@ button.card[aria-disabled='true'] { cursor: default; }
      the mode follows the session and there is nothing here to press. */
   cursor: default;
 }
-/* Modo real: the only sunflower outside the primary CTA, because it is the
-   only thing on screen that says the next payment is real money. Ink is
-   espresso — sunflower is a background here, never text. */
+/* Modo real: the same surface pill as modo pruebas, so it stays visible
+   on the sunflower top bar. Sunflower-on-sunflower read as plain text.
+   A slightly heavier weight and an espresso border mark that the next
+   payment is real money, without losing the chip. */
 .mode-badge[data-mode='mainnet'] {
-  background: var(--brand);
-  color: var(--brand-ink);
-  border-color: transparent;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--chg-espresso);
+  font-weight: 700;
 }
 /* One label at two widths. Both spans are aria-hidden and the button carries
    an explicit aria-label, so hiding either one never costs it its name. */
@@ -1186,6 +1188,59 @@ button.card[aria-disabled='true'] { cursor: default; }
   stroke-linejoin: round;
 }
 .wallet-off { opacity: 0.7; }
+
+/* Sign-in chooser: live mode or test mode, then the existing login. */
+.signin-chooser .signin-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+.signin-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.signin-choice:hover { background: rgba(42, 26, 20, 0.06); }
+.signin-choice:focus-visible {
+  outline: 3px solid var(--chg-espresso);
+  outline-offset: 2px;
+}
+.signin-choice-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+.signin-choice-lead {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.topbar-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.topbar-signout .wallet-icon { width: 16px; height: 16px; }
+.topbar-wallet .mode-badge { flex-shrink: 0; }
+
+@media (max-width: 560px) {
+  .topbar-wallet:has(.topbar-signout) [data-testid="wallet-fund"],
+  .topbar-wallet:has(.topbar-signout) .topbar-balance {
+    display: none;
+  }
+}
+
 
 .btn-sm { padding: 5px 12px; font-size: 12px; font-weight: 600; min-height: 32px; }
 
@@ -1937,8 +1992,11 @@ button.card[aria-disabled='true'] { cursor: default; }
    rails are simply not rendered there, except the history drawer.
 
    1200px is where three columns start being honest rather than cramped:
-   below it the middle would be narrower than the thread was designed for,
-   and a 704px chat with two rails reads worse than an 820px chat with none.
+   below it two rails would squeeze the thread. Above it, the chat takes the
+   remaining width (most of the window). The side rails stay compact. The
+   masthead Play chip is hidden here because the history rail already has
+   the game link; below 1200px the chip stays, and the link lives in the
+   hamburger.
 
    The rails are `min-height: 0` flex children with their own overflow. They
    must never become a second document scroller — the page does not scroll,
@@ -2155,9 +2213,10 @@ button.card[aria-disabled='true'] { cursor: default; }
     width: 100%;
     height: calc(var(--vvh, 100dvh) - var(--topbar-h));
     max-height: calc(var(--vvh, 100dvh) - var(--topbar-h));
-    grid-template-columns: 236px minmax(0, 820px) 308px;
+    grid-template-columns: 252px minmax(0, 1fr) 280px;
     grid-template-rows: 100%;
-    justify-content: center;
+    justify-content: stretch;
+    padding-inline: 12px;
     overflow: hidden;
     background: var(--bg);
   }
@@ -2176,11 +2235,23 @@ button.card[aria-disabled='true'] { cursor: default; }
     top: auto;
     left: auto;
     width: auto;
-    height: auto;
+    height: 100%;
     max-height: none;
     min-height: 0;
+    padding: 16px 28px 0;
     border-left: 1px solid var(--border);
     border-right: 1px solid var(--border);
+  }
+
+  /* One Play on the wide window: the rail already lists the game. The
+     launcher stays mounted so an in-shop overlay can still open from a
+     prize event; only the masthead chip is hidden. */
+  .masthead .game-launch {
+    display: none;
+  }
+
+  .masthead {
+    padding-bottom: 10px;
   }
 
   .rail {
@@ -2487,52 +2558,6 @@ button.card[aria-disabled='true'] { cursor: default; }
 .ck-alert-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--warn-ink); }
 
 
-/* First-visit beta explainer (components/BetaOnboarding.tsx). A modal: the
-   dimmed page does not dismiss it, and the full steps show at every width.
-   .onb-short stays display:none, so screen readers only read the list. */
-.onb-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(42, 26, 20, 0.45);
-  display: grid;
-  place-items: center;
-  padding: 16px;
-}
-.onb {
-  width: min(440px, 100%);
-  background: var(--surface);
-  border: 1px solid rgba(42, 26, 20, 0.12);
-  border-radius: 14px;
-  padding: 16px 18px;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 16px 40px rgba(42, 26, 20, 0.18);
-}
-.onb:focus-visible { outline: 3px solid var(--chg-espresso); outline-offset: 3px; }
-.onb-body { display: flex; flex-direction: column; gap: 8px; }
-.onb-title { margin: 0; font-size: 16px; }
-.onb-steps { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.55; }
-.onb-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.onb-note { margin: 0; font-size: 13px; color: var(--muted); }
-.onb-actions { display: flex; justify-content: flex-end; flex: none; }
-.onb-actions .btn { min-height: 44px; }
-.onb-short, .onb-label-short { display: none; }
-.onb-link {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--chg-espresso);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.onb-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
-
 /* Privacy and terms in the shop footer. 24px meets WCAG 2.5.8; the row
    stays one line at 320px. */
 .app-legal {
@@ -2640,11 +2665,6 @@ html.doc-scroll body {
   font-weight: 600;
 }
 .legal-footer { margin-top: 24px; }
-@media (max-width: 560px) {
-  .onb-foot { flex-direction: column; align-items: stretch; }
-  .onb-actions { justify-content: flex-end; }
-}
-
 /* First-visit consent. Tokens, so it follows the same plate as the rest of
    the shopper, including when the OS is dark and the page stays on the light
    brand. Sits above the thread and under the dialogs. */
