@@ -1,60 +1,39 @@
-# changuito — documentation
+# changuito documentation
 
-changuito is a chat app where an agent shops Argentine supermarkets over MCP,
-takes the exact store total in USDC on Stellar, and hands back a card the
-shopper pays the súper with.
+changuito is a chat agent that shops Argentine supermarkets. This Dev3pack submission runs on Solana devnet. Pollar, through `@pollar/core` and `@pollar/react`, is the wallet and the sandbox ARS on-ramp. The shopper signs a Coto lock on the custody program. The demo configuration is `solana_enabled` true and `stellar_enabled` false.
 
-**Reviewing this for a hackathon? Start at [judges.md](judges.md).**
+Stellar code is still in the repository. It is not the chain the demo runs on.
 
-| Document | What is in it |
+## For judges
+
+Read these two first.
+
+| Document | What it is |
 |---|---|
-| [judges.md](judges.md) | fifteen minutes in order, every claim mapped to the file that backs it, and what is real versus simulated |
-| [architecture.md](architecture.md) | the system diagram, the cross-origin wall, the money rail, and where the trust boundaries fall |
-| [flows.md](flows.md) | the paths that matter, end to end: a chat turn, funding, the deposit rail, and the escrow checkout |
-| [stellar.md](stellar.md) | every Stellar technology used, and what each one is doing here |
-| [tech-stack.md](tech-stack.md) | the dependency list with versions, the data stores, and every environment variable |
-| [e2e.md](e2e.md) | Playwright smoke against the live sites, and the GitHub Actions secrets |
+| [../README.md](../README.md) | Product idea, user flow, how Pollar is integrated, the custody program, how to run it, and the empty demo-video slot. |
+| [judges.md](judges.md) | The one path to follow, step by step, with the file next to each claim. |
 
-Elsewhere in the repo:
+## Not the demo chain
 
-- [`../README.md`](../README.md) — what changuito is, the deployed contract ids,
-  and what was verified on testnet.
-- [`../DEPLOY.md`](../DEPLOY.md) — deploying the contracts, then the app on Cloudflare Workers.
-- [`../CLAUDE.md`](../CLAUDE.md) — how the agent's behaviour was arrived at, and
-  which decisions not to undo.
-- [`../packages/mcp/VENDORED.md`](../packages/mcp/VENDORED.md) — what changed in
-  the MCP server on the way into this repo.
+These documents describe the Stellar path. That path stays in the tree and is off in the demo configuration. Do not read them as the chain this submission runs on.
 
-## The shortest possible summary
+| Document | What it is |
+|---|---|
+| [stellar.md](stellar.md) | Stellar technologies still in the repository. |
+| [stellar-report.md](stellar-report.md) | A record of the Stellar testnet checkout. |
 
-```
-  "armá un desayuno por menos de $10.000"
-        │
-        ▼
-  agent searches Día over MCP, builds a real cart, hands back a real cart link
-        │
-        ▼
-  the store's own checkout opens in a frame; the shopper logs in and
-  picks a delivery slot
-        │
-        ▼
-  the server reads the *payable* total from the store's public cart
-  — items + envío − descuentos — and quotes it
-        │
-        ▼
-  one press: USDC ──► deposit account, with a código in the memo
-        │
-        ▼
-  Horizon confirms the payment landed. Nothing else is asked.
-        │
-        ▼
-  a card is shown, with that importe. The shopper pays the súper with it.
-```
+## Other documents
 
-Two networks, one path. Signed out is **modo prueba** on testnet, paid from a
-demo wallet this repo holds. Signed in with Pollar is **modo real** on mainnet,
-paid from the shopper's own account.
+| Document | What it is |
+|---|---|
+| [architecture.md](architecture.md) | System boundaries. The payment section still describes the Stellar rail that remains in the code. |
+| [flows.md](flows.md) | Older checkout flows, including that Stellar rail. |
+| [tech-stack.md](tech-stack.md) | Dependencies, data stores, and environment variable names. |
+| [e2e.md](e2e.md) | Playwright smoke and what it does not cover. |
+| [sandbox.md](sandbox.md) | Sandbox notes. |
+| [manual-checkout.md](manual-checkout.md) | A manual checkout note. |
+| [payment-session-proposal.md](payment-session-proposal.md) | A proposal, not the demo path. |
 
-The escrow contract is deployed on testnet over the mintable `mock_usdc`. On the
-login network it is the checkout path — [stellar.md](stellar.md#the-escrow-contract).
-Other networks still use the memo deposit.
+Deploy notes are in [../DEPLOY.md](../DEPLOY.md). The custody program source is [../programs/custody](../programs/custody). The program id, the devnet cluster, and the rule to upgrade that same id are in the [README](../README.md).
+
+Public repository: [github.com/tote-hq/changuito-dev3pack](https://github.com/tote-hq/changuito-dev3pack).

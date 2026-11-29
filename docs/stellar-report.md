@@ -1,5 +1,7 @@
 # Stellar report
 
+This report is the Stellar testnet checkout, not the Dev3pack demo. Stellar stays in the repository and is off for the demo. Start at [judges.md](judges.md).
+
 A short account of the testnet checkout for someone who does not need to read the code. Links open on Stellar Expert, the public record of the network.
 
 ## What the shopper uses
