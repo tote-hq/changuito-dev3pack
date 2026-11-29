@@ -9,6 +9,7 @@
  *   npm run config -- set chat_dual_compare true
  *   npm run config -- set chat_dual_checkout_demo true
  *   npm run config -- set real_mode_visible true
+ *   npm run config -- set coto_pay_all_wallets true
  *   npm run config -- set manual_checkout_flow guided
  *
  * Connects like scripts/db.mjs: the web app's env file loaded the way Next
@@ -59,6 +60,10 @@ const KNOWN = {
     on
       ? 'the sign-in chooser offers Real mode; the mainnet allowlist is unchanged'
       : 'Real mode stays hidden and the demo shows Test mode only',
+  coto_pay_all_wallets: (on) =>
+    on
+      ? 'every signed-in wallet can pay Coto; per-wallet allowlist admission is skipped. Does not change COTO_REAL_ENABLED.'
+      : 'Coto pay stays on the per-wallet allowlist. Does not change COTO_REAL_ENABLED.',
 };
 
 /** String keys. Anything other than the listed values reads as the default. */

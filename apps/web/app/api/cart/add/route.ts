@@ -5,7 +5,7 @@ import { addCardToCart, diaChainRefused, parseCartAddBody } from '@/lib/cart-add
 import { cartChangeBlocked } from '@/lib/custody';
 import { statusForCart } from '@/lib/custody-db';
 import { demoCotoPay } from '@/lib/checkout/coto-guard';
-import { chatDualCompareEnabled, getRetailerSearch } from '@/lib/config';
+import { chatDualCompareEnabled, cotoPayAllWallets, getRetailerSearch } from '@/lib/config';
 import { requireHuman } from '@/lib/human-gate';
 import { readLoggedInUser } from '@/lib/login-gate';
 import { callMcpTool } from '@/lib/mcp/bridge';
@@ -55,7 +55,7 @@ export async function POST(req: Request): Promise<Response> {
     const { result, snapshot } = await withSession(parsed.body.sessionId, parsed.body.snapshot, async (session) => {
       const stored = await turns.get(parsed.body.sessionId);
       const turn = stored ?? newTurnState();
-      turn.cache.cotoPay = demoCotoPay(owner);
+      turn.cache.cotoPay = (owner ? await cotoPayAllWallets() : false) || demoCotoPay(owner);
       if (parsed.body.chain === 'coto') {
         const cartId = session.state.snapshot().carts.coto;
         if (cartId) {

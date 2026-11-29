@@ -83,9 +83,10 @@ export interface RenderCache {
    */
   shown?: string[];
   /**
-   * This request's Coto admission. Set by the route from `admitCotoRequest`,
-   * not by the model. Optional so a turn stored before the field still decodes.
-   * A missing value draws a Coto cart as not orderable.
+   * This request's Coto admission. Set by the route from `demoCotoPay` or the
+   * `coto_pay_all_wallets` flag, not by the model. Optional so a turn stored
+   * before the field still decodes. A missing value draws a Coto cart as not
+   * orderable.
    */
   cotoPay?: boolean;
 }

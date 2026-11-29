@@ -385,8 +385,12 @@ function ChatCore({
           if (!gone) setCotoAdmission('failed');
           return;
         }
-        const body = (await res.json()) as { allowed?: boolean };
-        if (!gone) setCotoAdmission(body.allowed === true ? 'allowed' : 'denied');
+        const body = (await res.json()) as { allowed?: boolean; reason?: string };
+        if (!gone) {
+          // The Coto gate has no sign-in phrase. Keep today's not-admitted line.
+          if (body.reason === 'no_session') console.info('coto-real reason=no_session');
+          setCotoAdmission(body.allowed === true ? 'allowed' : 'denied');
+        }
       })
       .catch(() => {
         if (!gone) setCotoAdmission('failed');

@@ -14,13 +14,22 @@ export const PUBLIC_STATUSES = [
 
 export type PublicStatus = (typeof PUBLIC_STATUSES)[number];
 
+/** Machine reason for the public Unavailable sentence. A string union, not an enum. */
+export type UnavailableReason =
+  | 'no_db'
+  | 'no_token'
+  | `ramp_error:${string}`
+  | 'bad_amount'
+  | 'order_failed'
+  | 'partial_row';
+
 export type QuoteResult =
   | { ok: true; usdc: number }
-  | { ok: false; reason: 'too_small' | 'too_large' | 'no_liquidity' | 'unavailable' };
+  | { ok: false; reason: 'too_small' | 'too_large' | 'no_liquidity' | UnavailableReason };
 
 export type OrderResult =
   | { ok: true; id: string; link: string; status: PublicStatus }
-  | { ok: false; reason: 'unavailable' };
+  | { ok: false; reason: UnavailableReason };
 
 export interface Ramp {
   quote(amountArs: number): Promise<QuoteResult>;
@@ -53,25 +62,31 @@ export function publicStatus(raw: string): PublicStatus | null {
   return (PUBLIC_STATUSES as readonly string[]).includes(raw) ? (raw as PublicStatus) : null;
 }
 
+/** Status and error code only. Never the message, headers, or token. */
+export function rampErrorReason(status: number, body: unknown): `ramp_error:${string}` {
+  const code = errorReason(body) ?? 'no_code';
+  return `ramp_error:${status}:${code}`;
+}
+
 export function parseQuote(status: number, body: unknown): QuoteResult {
   const reason = errorReason(body);
   if (reason === 'too_small' || reason === 'too_large' || reason === 'no_liquidity') return { ok: false, reason };
-  if (status < 200 || status >= 300) return { ok: false, reason: 'unavailable' };
+  if (status < 200 || status >= 300) return { ok: false, reason: rampErrorReason(status, body) };
   const usdc = usdcAmount(body);
-  if (usdc === null || usdc <= 0) return { ok: false, reason: 'unavailable' };
+  if (usdc === null || usdc <= 0) return { ok: false, reason: 'bad_amount' };
   return { ok: true, usdc };
 }
 
 export function parseOrder(status: number, body: unknown): OrderResult {
   if (status < 200 || status >= 300 || !body || typeof body !== 'object') {
-    return { ok: false, reason: 'unavailable' };
+    return { ok: false, reason: 'order_failed' };
   }
   const record = body as Record<string, unknown>;
   const id = stringField(record, ['id', 'order_id']);
   const link = stringField(record, ['link', 'payment_link', 'url']);
   const raw = stringField(record, ['status']) ?? 'awaiting_transfer';
   const mapped = publicStatus(raw) ?? 'awaiting_transfer';
-  if (!id || !link) return { ok: false, reason: 'unavailable' };
+  if (!id || !link) return { ok: false, reason: 'order_failed' };
   return { ok: true, id, link, status: mapped };
 }
 
@@ -85,7 +100,7 @@ type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Builds the ramp client. A missing token fails closed and never calls out. */
 export function rampFromEnv(env: NodeJS.ProcessEnv = process.env, fetchImpl: FetchLike = fetch): Ramp {
-  const token = env.SANDBOX_RAMP_TOKEN;
+  const token = env.SANDBOX_RAMP_TOKEN?.trim() ?? '';
 
   async function call(path: string, init?: RequestInit): Promise<{ status: number; body: unknown } | null> {
     if (!token) return null;
@@ -110,7 +125,7 @@ export function rampFromEnv(env: NodeJS.ProcessEnv = process.env, fetchImpl: Fet
         method: 'POST',
         body: JSON.stringify(quoteBody(amountArs)),
       });
-      if (!res) return { ok: false, reason: 'unavailable' };
+      if (!res) return { ok: false, reason: 'no_token' };
       return parseQuote(res.status, res.body);
     },
     async createOrder(input) {
@@ -118,7 +133,7 @@ export function rampFromEnv(env: NodeJS.ProcessEnv = process.env, fetchImpl: Fet
         method: 'POST',
         body: JSON.stringify(orderBody(input)),
       });
-      if (!res) return { ok: false, reason: 'unavailable' };
+      if (!res) return { ok: false, reason: 'no_token' };
       return parseOrder(res.status, res.body);
     },
     async readStatus(orderId) {

@@ -104,6 +104,17 @@ export async function realModeVisible(): Promise<boolean> {
   return flagOn(await getConfig(), 'real_mode_visible');
 }
 
+/**
+ * `coto_pay_all_wallets` in the config table. JSON `true` or the string
+ * `"true"` lets every signed-in wallet pay Coto without a per-wallet
+ * allowlist row. A missing row, false, or an unread database leaves it off.
+ * `npm run config -- set coto_pay_all_wallets true` turns it on.
+ * It does not change `COTO_REAL_ENABLED`.
+ */
+export async function cotoPayAllWallets(): Promise<boolean> {
+  return flagOn(await getConfig(), 'coto_pay_all_wallets');
+}
+
 export interface RetailerSearchConfig {
   /** Search / compare seed order. Defaults to Día then Coto. */
   order: Array<'dia' | 'coto'>;

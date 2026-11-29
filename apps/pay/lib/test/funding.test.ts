@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CONCEPT, openFunding, statusCopy, type Row } from '../funding.ts';
+import { CONCEPT, openFunding, statusCopy, UNAVAILABLE_COPY, type Row } from '../funding.ts';
 import { orderBody, parseQuote, publicStatus, quoteBody, rampFromEnv, statusFromBody } from '../ramp.ts';
 import type { Ramp } from '../ramp.ts';
 
@@ -153,7 +153,10 @@ test('the quote is read the way the sandbox ramp answers it', () => {
   assert.deepEqual(parseQuote(422, refusal('too_large')), { ok: false, reason: 'too_large' });
   assert.deepEqual(parseQuote(422, refusal('too_small')), { ok: false, reason: 'too_small' });
   assert.deepEqual(parseQuote(422, refusal('no_liquidity')), { ok: false, reason: 'no_liquidity' });
-  assert.deepEqual(parseQuote(401, refusal('unauthorized')), { ok: false, reason: 'unavailable' });
+  assert.deepEqual(parseQuote(401, refusal('unauthorized')), {
+    ok: false,
+    reason: 'ramp_error:401:unauthorized',
+  });
 });
 
 test('a cart below the sandbox minimum says so and creates no order', async () => {
@@ -186,8 +189,40 @@ test('a missing token does not call the ramp', async () => {
     return new Response('{}');
   });
   const quote = await client.quote(1000);
-  assert.deepEqual(quote, { ok: false, reason: 'unavailable' });
+  assert.deepEqual(quote, { ok: false, reason: 'no_token' });
   assert.equal(called, 0);
+});
+
+test('a blank SANDBOX_RAMP_TOKEN returns no_token and never calls fetch', async () => {
+  for (const token of ['', '   ']) {
+    let called = 0;
+    const client = rampFromEnv({ NODE_ENV: 'test', SANDBOX_RAMP_TOKEN: token }, async () => {
+      called += 1;
+      return new Response('{}', { status: 500 });
+    });
+    const quote = await client.quote(1000);
+    assert.deepEqual(quote, { ok: false, reason: 'no_token' });
+    assert.equal(called, 0);
+  }
+});
+
+test('a non-mapped quote error is Unavailable and the public copy is unchanged', async () => {
+  const parsed = parseQuote(422, { error: { code: 'invalid_request', message: 'secret body' } });
+  assert.equal(parsed.ok, false);
+  if (parsed.ok) return;
+  const client = ramp({
+    async quote() {
+      return parsed;
+    },
+  });
+  const opened = await openFunding(row(), WALLET, now, client);
+  assert.equal(opened.view.kind, 'unavailable');
+  if (opened.view.kind === 'unavailable') {
+    assert.equal(opened.view.reason.startsWith('ramp_error:'), true);
+    assert.equal(opened.view.reason.includes('secret'), false);
+  }
+  assert.equal(UNAVAILABLE_COPY, 'The payment service is unavailable. Nothing was charged.');
+  assert.equal(client.orders, 0);
 });
 
 test('completed copy tells the payer they can close the window', () => {
