@@ -12,7 +12,7 @@
 
 create table wallet (
   network        network_id      not null,
-  address        stellar_address not null,
+  address        text            not null,
   faucet_allowed boolean         not null default false,
   banned         boolean         not null default false,
   created_at     timestamptz     not null default now(),
