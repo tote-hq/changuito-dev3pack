@@ -336,9 +336,8 @@ function nextCue(view: GameView, aimLane: number): { tone: 'danger' | 'grab' | '
   return { tone: 'grab', text: gameCopy.callGrab(cell.points ?? 0) };
 }
 
-function laneLeft(lane: number, ahead: boolean): string {
-  const spread = ahead ? 12 : 16;
-  return `calc(50% + ${(lane - 1) * spread}% * var(--lane-k, 1))`;
+function laneLeft(lane: number): string {
+  return `calc(50% + ${(lane - 1) * 16}% * var(--lane-k, 1))`;
 }
 
 function Header({ onClose, showClose = true }: { onClose: () => void; showClose?: boolean }) {
@@ -453,14 +452,7 @@ function Aisle({
             );
           }),
         )}
-        {view.rival.present && view.rival.lane !== null ? (
-          <div className="actor ghost" style={{ left: laneLeft(view.rival.lane, true) }}>
-            <span className="tag rival">{gameCopy.rivalTag}</span>
-            <img className="sprite" src={GAME_ASSETS.ghost} alt="" />
-            <span className="ghost-dash" />
-          </div>
-        ) : null}
-        <div className={playerClass} style={{ left: laneLeft(aimLane, false) }}>
+        <div className={playerClass} style={{ left: laneLeft(aimLane) }}>
           <span className="tag">{gameCopy.youTag}</span>
           {view.lastPickup && rolling ? <span className="pickup-float" key={view.step}>+{view.lastPickup.points}</span> : null}
           <img className="sprite" src={sprite} alt="" />
