@@ -16,7 +16,7 @@ export type PublicStatus = (typeof PUBLIC_STATUSES)[number];
 
 export type QuoteResult =
   | { ok: true; usdc: number }
-  | { ok: false; reason: 'too_large' | 'no_liquidity' | 'unavailable' };
+  | { ok: false; reason: 'too_small' | 'too_large' | 'no_liquidity' | 'unavailable' };
 
 export type OrderResult =
   | { ok: true; id: string; link: string; status: PublicStatus }
@@ -24,20 +24,26 @@ export type OrderResult =
 
 export interface Ramp {
   quote(amountArs: number): Promise<QuoteResult>;
-  createOrder(input: { amountUsdc: number; wallet: string; idempotencyKey: string }): Promise<OrderResult>;
+  createOrder(input: { amountArs: number; wallet: string; idempotencyKey: string }): Promise<OrderResult>;
   readStatus(orderId: string): Promise<PublicStatus | null>;
 }
 
-export function quoteBody(amountArs: number): Record<string, unknown> {
-  return { direction: 'onramp', fiat: 'ARS', amount: amountArs, denomination: 'fiat' };
+/** The ramp wants a decimal string: a JSON number is refused as `invalid_request`. */
+export function fiatAmount(amountArs: number): string {
+  return amountArs.toFixed(2);
 }
 
-export function orderBody(input: { amountUsdc: number; wallet: string; idempotencyKey: string }): Record<string, unknown> {
+export function quoteBody(amountArs: number): Record<string, unknown> {
+  return { direction: 'onramp', fiat: 'ARS', amount: fiatAmount(amountArs), denomination: 'fiat' };
+}
+
+/** The order is placed in ARS, the cart total, so the payer transfers exactly what the cart costs. */
+export function orderBody(input: { amountArs: number; wallet: string; idempotencyKey: string }): Record<string, unknown> {
   return {
     direction: 'onramp',
     fiat: 'ARS',
-    amount: input.amountUsdc,
-    denomination: 'crypto',
+    amount: fiatAmount(input.amountArs),
+    denomination: 'fiat',
     wallet: input.wallet,
     idempotency_key: input.idempotencyKey,
   };
@@ -49,9 +55,9 @@ export function publicStatus(raw: string): PublicStatus | null {
 
 export function parseQuote(status: number, body: unknown): QuoteResult {
   const reason = errorReason(body);
-  if (reason === 'too_large' || reason === 'no_liquidity') return { ok: false, reason };
+  if (reason === 'too_small' || reason === 'too_large' || reason === 'no_liquidity') return { ok: false, reason };
   if (status < 200 || status >= 300) return { ok: false, reason: 'unavailable' };
-  const usdc = numberField(body, ['usdc', 'amount_out', 'crypto_amount', 'destination_amount']);
+  const usdc = usdcAmount(body);
   if (usdc === null || usdc <= 0) return { ok: false, reason: 'unavailable' };
   return { ok: true, usdc };
 }
@@ -91,6 +97,10 @@ export function rampFromEnv(env: NodeJS.ProcessEnv = process.env, fetchImpl: Fet
       },
     });
     const body = await res.json().catch(() => null);
+    // Status and error code only: never the token, the wallet or the body.
+    if (res.status < 200 || res.status >= 300) {
+      console.warn(`[pay] ramp ${init?.method ?? 'GET'} ${path} -> ${res.status} ${errorReason(body) ?? 'no_code'}`);
+    }
     return { status: res.status, body };
   }
 
@@ -119,11 +129,25 @@ export function rampFromEnv(env: NodeJS.ProcessEnv = process.env, fetchImpl: Fet
   };
 }
 
-function errorReason(body: unknown): string | null {
+/** The ramp answers `{ error: { code, message } }`. A bare string code is read too. */
+export function errorReason(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
   const record = body as Record<string, unknown>;
-  const raw = record.error ?? record.code ?? record.reason;
+  const error = record.error;
+  if (error && typeof error === 'object') {
+    const code = (error as Record<string, unknown>).code;
+    if (typeof code === 'string') return code;
+  }
+  const raw = error ?? record.code ?? record.reason;
   return typeof raw === 'string' ? raw : null;
+}
+
+/** The ramp answers `usdc: { amount: "1.234567", ... }`. A bare number is read too. */
+function usdcAmount(body: unknown): number | null {
+  if (!body || typeof body !== 'object') return null;
+  const usdc = (body as Record<string, unknown>).usdc;
+  if (usdc && typeof usdc === 'object') return numberField(usdc, ['amount']);
+  return numberField(body, ['usdc', 'amount_out', 'crypto_amount', 'destination_amount']);
 }
 
 function numberField(body: unknown, keys: string[]): number | null {
