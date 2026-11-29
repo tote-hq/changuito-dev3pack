@@ -1,29 +1,18 @@
 import type { MetadataRoute } from 'next';
 
 /**
- * Shopper app is humans-only — disallow all crawlers, including AI training.
+ * Pages are open to readers and link previews. APIs are not for crawlers. The named
+ * AI training crawlers below stay opted out of training.
  * Marketing site (apps/landing) has its own robots; do not change it here.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      // Link-preview crawlers may read the game page and its image, nothing else.
-      {
-        userAgent: [
-          'WhatsApp',
-          'facebookexternalhit',
-          'Twitterbot',
-          'Slackbot-LinkExpanding',
-          'TelegramBot',
-          'LinkedInBot',
-          'Discordbot',
-        ],
-        allow: ['/game', '/game/og.png'],
-        disallow: '/',
-      },
+      // Pages are open to every client. APIs and the admin are not for crawlers.
       {
         userAgent: '*',
-        disallow: '/',
+        allow: '/',
+        disallow: ['/api/', '/admin'],
       },
       {
         userAgent: 'GPTBot',

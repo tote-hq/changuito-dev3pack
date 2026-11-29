@@ -253,6 +253,7 @@ describe('framing and the contract', () => {
     const game = src.indexOf('isGameApi(path)');
     const bot = src.indexOf('AI_BOT_UA.test');
     assert.ok(game > 0 && game < bot);
+    assert.ok(src.indexOf('guardApi(req, path)') > 0 && src.indexOf('guardApi(req, path)') < game);
   });
 });
 
@@ -362,9 +363,9 @@ describe('link previews', () => {
     }
     assert.equal(previewBotMayFetch('/robots.txt', 'GET'), true);
     assert.equal(previewBotMayFetch('/game', 'POST'), false);
+    // The page gate is gone, so previews and every other client read pages.
     const src = readFileSync(join(root, 'middleware.ts'), 'utf8');
-    assert.ok(src.indexOf('PREVIEW_BOT_UA.test') > 0);
-    assert.match(src, /previewBotMayFetch\(path, req\.method\)\) return nextFor/);
+    assert.doesNotMatch(src, /PREVIEW_BOT_UA/);
   });
 
   it('declares the card in Spanish with a 1200x630 image from brand assets', () => {
@@ -380,8 +381,8 @@ describe('link previews', () => {
     assert.equal(png.readUInt32BE(20), 630);
     assert.ok(png.length < 300_000, 'small enough for WhatsApp');
     const robots = readFileSync(join(root, 'app/robots.ts'), 'utf8');
-    assert.match(robots, /facebookexternalhit/);
-    assert.match(robots, /\/game\/og\.png/);
+    assert.match(robots, /allow: '\/'/);
+    assert.match(robots, /disallow: \['\/api\/'/);
   });
 });
 

@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { adminDocumentCsp, decideAdmin } from './lib/admin/gate';
+import { guardApi, isOpenChat } from './lib/api-limits';
+import { isCheckoutServiceCallback } from './lib/service-callback';
 import { GAME_CORS } from './lib/game/cors';
 import { GAME_PUBLIC_ORIGIN, GAME_SURFACE_HEADER, isGameOnlyHost, isGamePage, isGamePublicPath } from './lib/game/host';
-import { PREVIEW_BOT_UA, previewBotMayFetch } from './lib/game/previews';
 import { GAME_TITLE } from './lib/game/title';
 import { isGameApi } from './lib/game/gate';
 import {
@@ -96,6 +97,14 @@ export async function middleware(req: NextRequest) {
     return res;
   }
 
+  // Every API call is counted per address and capped in size before anything
+  // else looks at it. The checkout service callback authenticates with its own
+  // bearer and comes from a known machine. The compare probe returned above.
+  if (path.startsWith('/api/') && !isCheckoutServiceCallback(path, req.method)) {
+    const refused = await guardApi(req, path);
+    if (refused) return refused;
+  }
+
   // Public minute. No shopper session, open CORS. Every other API stays gated.
   if (isGameApi(path)) {
     if (req.method === 'OPTIONS') return new NextResponse(null, { status: 204, headers: GAME_CORS });
@@ -104,16 +113,19 @@ export async function middleware(req: NextRequest) {
     return res;
   }
 
-  const ua = req.headers.get('user-agent') ?? '';
-  // A link-preview crawler reads the game page and its image. Everything else is closed to it.
-  if (!AI_BOT_UA.test(ua) && PREVIEW_BOT_UA.test(ua)) {
-    if (previewBotMayFetch(path, req.method)) return nextFor(req, path);
-    return new NextResponse('Solo humanos.', {
-      status: 403,
-      headers: { 'content-type': 'text/plain; charset=utf-8', ...PRIVATE_NO_STORE },
-    });
+  // Pages are open to every client, so a judge, a crawler or a script can read
+  // them. The chat is open too, and its cost is capped per address and per day
+  // (see lib/api-limits.ts and lib/chat-budget.ts). Every other API keeps the
+  // shopper gate below.
+  if (isOpenChat(path, req.method)) {
+    if (req.method === 'OPTIONS') return new NextResponse(null, { status: 204 });
+    const res = NextResponse.next();
+    res.headers.set('Cache-Control', 'private, no-store');
+    return res;
   }
-  if (AI_BOT_UA.test(ua)) {
+
+  const ua = req.headers.get('user-agent') ?? '';
+  if (path.startsWith('/api/') && AI_BOT_UA.test(ua)) {
     return new NextResponse('Solo humanos.', {
       status: 403,
       headers: { 'content-type': 'text/plain; charset=utf-8', ...PRIVATE_NO_STORE },

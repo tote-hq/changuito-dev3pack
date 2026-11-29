@@ -6,7 +6,8 @@ import { archiveChat, chatTitle } from '@/lib/chat-archive';
 import { langFrom } from '@/lib/lang';
 import { withSession } from '@/lib/mcp/session';
 import { encodeEvent, HEARTBEAT, SSE_HEADERS, type ChatRequest, type UiEvent } from '@/lib/protocol';
-import { requireHuman } from '@/lib/human-gate';
+import { MAX_BODY_BYTES, readJsonCapped } from '@/lib/api-limits';
+import { chargeChatBudget } from '@/lib/chat-budget';
 import { readLoggedInUser, requireLoginOrFreeTurn } from '@/lib/login-gate';
 import { rememberCity } from '@/lib/agent/early-ask';
 import { presetLocationFromProfile } from '@/lib/profile-location';
@@ -33,15 +34,18 @@ const MAX_MESSAGE_CHARS = 4_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: Request): Promise<Response> {
-  const gated = await requireHuman(req);
-  if (gated) return gated;
-
-  let body: ChatRequest;
-  try {
-    body = (await req.json()) as ChatRequest;
-  } catch {
-    return Response.json({ error: 'Expected a JSON body.' }, { status: 400 });
+  // No Turnstile pass is asked for here. The chat is open to any client, and
+  // what stops it being used as a free model is, in order: the per-address
+  // rate limit in middleware, the size cap below, the guest turn gate, the
+  // hourly and daily budget, and the topic guard in the agent loop.
+  const read = await readJsonCapped(req, MAX_BODY_BYTES.chat);
+  if (!read.ok) {
+    return read.status === 413
+      ? Response.json({ error: 'payload_too_large', message: 'La solicitud es demasiado grande.' }, { status: 413 })
+      : Response.json({ error: 'Expected a JSON body.' }, { status: 400 });
   }
+  const body = read.value as ChatRequest;
+  if (!body || typeof body !== 'object') return Response.json({ error: 'Expected a JSON body.' }, { status: 400 });
 
   if (!body.sessionId || typeof body.message !== 'string' || !body.message.trim()) {
     return Response.json({ error: 'sessionId and a non-empty message are required.' }, { status: 400 });
@@ -72,6 +76,10 @@ export async function POST(req: Request): Promise<Response> {
   // users (chg_user cookie from /api/session/login after Pollar) skip the limit.
   const loginGate = await requireLoginOrFreeTurn(req, body.sessionId);
   if (loginGate) return loginGate;
+
+  // Only a turn that is about to reach the model is counted against the budget.
+  const budget = await chargeChatBudget(req);
+  if (budget) return budget;
 
   // Read again rather than have the gate hand it back: the gate's answer is
   // "may this request run", and widening it to "and who is it" would make a
