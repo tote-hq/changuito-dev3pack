@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { fundWatchAfterCopy, fundWatchOnPoll, showFundingButton, type FundWatch } from '../lib/funding-link.ts';
+import { fundWatchAfterCopy, fundWatchOnPoll, fundingButtonState, showFundingButton, type FundWatch } from '../lib/funding-link.ts';
 import { readSolanaUsdc } from '../lib/solana-usdc-read.ts';
 import { uiCopy } from '../lib/ui-copy.ts';
 import { useWallet } from '../lib/use-wallet.ts';
@@ -16,12 +16,22 @@ const BASELINE = 'chg_fund_baseline';
  */
 export function FundingLink({ centavos }: { centavos: number }) {
   const wallet = useWallet();
-  const copy = uiCopy(useLang()).cart;
+  const words = uiCopy(useLang());
+  const copy = words.cart;
   const address = wallet.solanaAddress ?? null;
   const [watch, setWatch] = useState<FundWatch>({ phase: 'idle' });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const funded = watch.phase === 'funded';
+  const button = fundingButtonState(copied);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current !== null) clearTimeout(copiedTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!address) return;
@@ -46,10 +56,18 @@ export function FundingLink({ centavos }: { centavos: number }) {
 
   if (!showFundingButton(address, centavos) && !funded) return null;
 
+  function clearCopiedTimer() {
+    if (copiedTimer.current === null) return;
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = null;
+  }
+
   async function copyLink() {
     if (!address) return;
     setBusy(true);
     setNote(null);
+    setCopied(false);
+    clearCopiedTimer();
     try {
       const res = await fetch('/api/funding-link', {
         method: 'POST',
@@ -63,7 +81,11 @@ export function FundingLink({ centavos }: { centavos: number }) {
       const next = fundWatchAfterCopy(balance);
       setWatch(next);
       if (next.phase === 'watching') sessionStorage.setItem(`${BASELINE}:${address}`, String(next.baseline));
-      setNote(json.url);
+      setCopied(true);
+      copiedTimer.current = setTimeout(() => {
+        copiedTimer.current = null;
+        setCopied(false);
+      }, 1_500);
     } catch (err) {
       setNote(err instanceof Error ? err.message : 'link failed');
     } finally {
@@ -79,16 +101,25 @@ export function FundingLink({ centavos }: { centavos: number }) {
         </p>
       ) : null}
       {showFundingButton(address, centavos) ? (
-        <button
-          type="button"
-          className="btn btn-ghost"
-          data-testid="copy-funding-link"
-          style={{ minHeight: 44, minWidth: 44 }}
-          disabled={busy}
-          onClick={() => void copyLink()}
-        >
-          {copy.fundingCta}
-        </button>
+        <span role="status" aria-live="polite">
+          <button
+            type="button"
+            className={button.className}
+            data-testid="copy-funding-link"
+            data-copied={copied ? 'true' : undefined}
+            style={{ minHeight: 44, minWidth: 44 }}
+            disabled={busy}
+            onClick={() => void copyLink()}
+          >
+            {button.label === 'copied' ? (
+              <>
+                <span aria-hidden="true">✓</span> {words.field.copied}
+              </>
+            ) : (
+              copy.fundingCta
+            )}
+          </button>
+        </span>
       ) : null}
       {note ? <p className="cart-warn">{note}</p> : null}
     </>

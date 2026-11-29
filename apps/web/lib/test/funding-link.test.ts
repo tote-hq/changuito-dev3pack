@@ -10,6 +10,7 @@ import {
   base58Encode,
   fundWatchAfterCopy,
   fundWatchOnPoll,
+  fundingButtonState,
   fundingUrl,
   lockData,
   newFundingRow,
@@ -24,6 +25,7 @@ import {
   someoneFunded,
   usdcFromRpc,
 } from '../funding-link.ts';
+import { uiCopy } from '../ui-copy.ts';
 
 const WALLET = '57NLdwkHrqRrmydcVzWLQup4D5yRuC6W4MHqYeuYUgFi';
 
@@ -50,6 +52,24 @@ describe('funding link', () => {
     assert.equal(showFundingButton(WALLET, 100), true);
     assert.equal(showFundingButton(null, 100), false);
     assert.equal(showFundingButton(WALLET, 0), false);
+  });
+
+  it('keeps the idle funding button on the call-to-action classes', () => {
+    const idle = fundingButtonState(false);
+    assert.equal(idle.label, 'cta');
+    assert.equal(idle.className, 'btn btn-ghost');
+    assert.equal(idle.className.includes('funding-copied'), false);
+  });
+
+  it('marks a successful copy with the copied label and class', () => {
+    const copied = fundingButtonState(true);
+    assert.equal(copied.label, 'copied');
+    assert.equal(copied.className.includes('funding-copied'), true);
+  });
+
+  it('reuses the field copied strings', () => {
+    assert.equal(uiCopy('en').field.copied, 'Copied');
+    assert.equal(uiCopy('es').field.copied, 'Copiado');
   });
 
   it('reads a Solana address from the session and ignores a Stellar one', () => {
