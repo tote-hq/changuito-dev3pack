@@ -6,12 +6,11 @@ import { Deck } from '../components/Deck';
 import { GameLauncher } from '../components/GameLauncher';
 import { HumanGate } from '../components/HumanGate';
 import { LangProvider } from '../components/LangProvider';
-import { LangToggle } from '../components/LangToggle';
 import { NetworkProvider } from '../components/NetworkProvider';
 import { ShopProvider } from '../components/ShopProvider';
 import { TopBar } from '../components/TopBar';
 import { WalletProvider } from '../components/WalletProvider';
-import { COPYRIGHT_LINE } from '../lib/founder-trust-copy';
+import { COPYRIGHT_LINE, TRUST_SEPARATOR } from '../lib/founder-trust-copy';
 import { turnstileSiteKey } from '../lib/human-gate';
 import { inLang } from '../lib/lang.ts';
 import { langFromCookie } from '../lib/lang-server.ts';
@@ -77,16 +76,18 @@ export default async function Home() {
                 </HumanGate>
                 <footer className="app-footer" data-testid="app-footer">
                   <span className="app-footer-copy">{COPYRIGHT_LINE}</span>
+                  <span className="app-footer-sep" aria-hidden="true">
+                    {TRUST_SEPARATOR.trim()}
+                  </span>
                   <a className="app-legal" href="/privacidad">
                     {inLang(lang, { es: 'Privacidad', en: 'Privacy' })}
                   </a>
+                  <span className="app-footer-sep" aria-hidden="true">
+                    {TRUST_SEPARATOR.trim()}
+                  </span>
                   <a className="app-legal" href={inLang(lang, PUBLIC_LEGAL.terms)}>
                     {inLang(lang, { es: 'Términos', en: 'Terms' })}
                   </a>
-                  <a className="app-legal" href={inLang(lang, PUBLIC_LEGAL.deletion)}>
-                    {inLang(lang, { es: 'Eliminar cuenta', en: 'Delete account' })}
-                  </a>
-                  <LangToggle />
                 </footer>
               </main>
             </Deck>
