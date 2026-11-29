@@ -10,7 +10,7 @@ Read these two first.
 
 | Document | What it is |
 |---|---|
-| [../README.md](../README.md) | Product idea, user flow, how Pollar is integrated, the custody program, how to run it, and the empty demo-video slot. |
+| [../README.md](../README.md) | Product idea, user flow, how Pollar is integrated, the custody program, how to run it, and the demo video. |
 | [judges.md](judges.md) | The one path to follow, step by step, with the file next to each claim. |
 
 ## Not the demo chain

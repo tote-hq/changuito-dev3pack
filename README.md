@@ -1,24 +1,61 @@
 # Changuito
 
+[![CI full test suite](https://github.com/tote-hq/changuito-dev3pack/actions/workflows/ci-full-test-suite.yml/badge.svg)](https://github.com/tote-hq/changuito-dev3pack/actions/workflows/ci-full-test-suite.yml)
+
 **An AI grocery shopping agent for Argentina, with payments in USDC on Solana.**
 
-You talk to Changuito, send a voice note, or share a photo of your list. It searches a live supermarket catalogue, compares prices, and builds a real cart. You can pay with USDC or a card, or copy a link so someone else pays from wherever they are. On Solana, the shopper signs `lock` and the USDC waits in a program-owned vault. The program also has `settle` (to the treasury) and `refund` (back to the buyer). The app does not broadcast settle or refund yet.
+You talk to Changuito, send a voice note, or share a photo of your list. It searches a live supermarket catalogue, compares prices, and builds a real cart. You can pay with USDC or a card, or copy a link so someone else pays from wherever they are. On Solana, the shopper signs `lock` and the USDC waits in a program-owned vault. The program also has `settle` (to the treasury) and `refund` (back to the buyer).
 
 *Changuito* is what an Argentine calls a shopping trolley.
+
+This README is written for the [Dev3pack Solana Build Challenge](https://hack.dev3pack.xyz/) (27-29 November 2026). Open the live links in a browser.
+
+---
+
+## Try it
 
 | | |
 |---|---|
 | **Live app** | [sol.changuito.me](https://sol.changuito.me) |
 | **Game** | [sol.changuito.me/game](https://sol.changuito.me/game) |
+| **Demo video** | [youtu.be/RoGFLvwj3xw](https://youtu.be/RoGFLvwj3xw) |
 | **Pay link** | [pay.changuito.me](https://pay.changuito.me) |
+| **Seeker Android app** | [v1.0.4-debug on tote-hq/android](https://github.com/tote-hq/android/releases/tag/v1.0.4-debug) |
 | **Byte Arena manifest** | [sol.changuito.me/BYTE_GAME.md](https://sol.changuito.me/BYTE_GAME.md) |
 | **Marketing site** | [www.changuito.me](https://www.changuito.me) |
 | **Repository** | [github.com/tote-hq/changuito-dev3pack](https://github.com/tote-hq/changuito-dev3pack) (MIT) |
 | **Reviewing this?** | **[docs/judges.md](docs/judges.md)** (a 15 minute path through the live demo and the repo) |
-| **Program ID (devnet)** | [`uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL`](https://explorer.solana.com/address/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet) |
-| **Demo video** | [youtu.be/RoGFLvwj3xw](https://youtu.be/RoGFLvwj3xw) |
 
-This README is written for the [Dev3pack Solana Build Challenge](https://hack.dev3pack.xyz/) (27-29 November 2026). Open the live links in a browser.
+---
+
+## On-chain
+
+The Dev3pack work ships a Rust custody program on Solana **devnet** (`programs/custody`). It holds Circle devnet USDC for one cart at a time. The payment story for this submission is a **Coto** basket. Día stays a store the agent can shop.
+
+**Program ID (devnet):** [`uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL`](https://solscan.io/account/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet)
+
+Verify on Solscan (devnet): [solscan.io/account/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet](https://solscan.io/account/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet)
+
+The address is not hardcoded in the program crate. The shopper worker reads it at runtime from `SOLANA_ESCROW_ID`. Clients pass the id from that env name. The source is `programs/custody`. The cluster is `https://api.devnet.solana.com`.
+
+If this program changes, upgrade `uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL` in place. Do not deploy a second program. The upgrade authority keypair is held locally and is not in git.
+
+The landing stats page links a different address, `BFa1gZL9kVVo8Mq5gaDRM5RiCG4NDiyHLbpymfXvLz9d`. That address is an earlier Anchor escrow from before this hackathon. It is not this custody program.
+
+| Role | Public address (already in `programs/custody`) |
+|---|---|
+| Program (devnet) | [`uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL`](https://solscan.io/account/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet) |
+| USDC mint (Circle devnet) | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
+| Resolver (settle and refund only) | `5zeMdzZCXkCHbTwvoxtEHRHCP5fe7MLc4fHgG54ENhUD` |
+| Treasury (settle destination) | `9TNtBk4RL2dmYdffqfudhLGc1DEtnHc8nmw7yWcD2ctc` |
+
+Instructions (first byte): `0` lock, `1` settle, `2` refund.
+
+- **lock** (buyer signs): moves the amount into a program-owned vault keyed by order id, and records buyer, amount, and basket hash. A second lock for the same order is rejected. The buyer pays the rent. The vault PDA is `["vault", order_id]`. `POST /api/custody/lock` builds the unsigned lock. The shopper signs it with the Pollar Solana wallet. `POST /api/custody/submit` sends the signed lock. `CustodyStatus` in `apps/web/components/CustodyStatus.tsx` is the line that shows **USDC locked** and the devnet explorer link.
+- **settle** (resolver signs): moves the vault balance to the treasury. A second settle does not pay twice. A settle pays the treasury, not the supermarket.
+- **refund** (resolver signs): returns the vault balance to the buyer.
+
+The buyer cannot sign `settle` or `refund`. There is no separate fee in this cut: settle sends the whole locked amount to the treasury. Clients pass the program id from `SOLANA_ESCROW_ID`. See [`programs/custody/README.md`](programs/custody/README.md).
 
 ---
 
@@ -36,48 +73,7 @@ Changuito puts asking, comparing, and paying in one place, and uses Solana so a 
 2. Optionally play a one-minute aisle game at `/game`. You push the official cart, dodge shelves, pick up products, and try to beat Don Changuito (a Byte Arena AI agent, or a house rival when nobody has finished today's aisle yet). A win can unlock a prize for the grocery run.
 3. Build the cart in the chat: type, send a voice note, or send a photo of a list. Changuito searches the live catalogue, compares, and builds the cart. You see the prices, check them, and confirm.
 4. When the cart is ready, pay with USDC or with a card, or copy a funding link and send it to someone else. They open [pay.changuito.me](https://pay.changuito.me) and pay from wherever they are.
-5. Once the funds are in, the shopper locks the USDC in the custody program. On a Coto cart, choose **Proceed to checkout**, press **Lock USDC**, and sign. `CustodyStatus` shows **USDC locked**, with **View on explorer** for that signature on Solana devnet. In this demo, stop after the lock. Settle and refund exist in the program, but the app does not send them today.
-
----
-
-## What is on Solana
-
-The Dev3pack work ships a Rust custody program on Solana **devnet** (`programs/custody`). It holds Circle devnet USDC for one cart at a time. The payment story for this submission is a **Coto** basket. Día stays a store the agent can shop.
-
-**Program ID (devnet):** [`uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL`](https://explorer.solana.com/address/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet)
-
-The address is not hardcoded in the program crate. The shopper worker reads it at runtime from `SOLANA_ESCROW_ID`. Clients pass the id from that env name. The source is `programs/custody`. The cluster is `https://api.devnet.solana.com`.
-
-If this program changes, upgrade `uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL` in place. Do not deploy a second program. The upgrade authority keypair is held locally and is not in git.
-
-The landing stats page links a different address, `BFa1gZL9kVVo8Mq5gaDRM5RiCG4NDiyHLbpymfXvLz9d`. That address is an earlier Anchor escrow from before this hackathon. It is not this custody program.
-
-| Role | Public address (already in `programs/custody`) |
-|---|---|
-| Program (devnet) | [`uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL`](https://explorer.solana.com/address/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet) |
-| USDC mint (Circle devnet) | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
-| Resolver (settle and refund only) | `5zeMdzZCXkCHbTwvoxtEHRHCP5fe7MLc4fHgG54ENhUD` |
-| Treasury (settle destination) | `9TNtBk4RL2dmYdffqfudhLGc1DEtnHc8nmw7yWcD2ctc` |
-
-Instructions (first byte): `0` lock, `1` settle, `2` refund.
-
-- **lock** (buyer signs): moves the amount into a program-owned vault keyed by order id, and records buyer, amount, and basket hash. A second lock for the same order is rejected. The buyer pays the rent. The vault PDA is `["vault", order_id]`. `POST /api/custody/lock` builds the unsigned lock. The shopper signs it with the Pollar Solana wallet. `POST /api/custody/submit` sends the signed lock. `CustodyStatus` in `apps/web/components/CustodyStatus.tsx` is the line that shows **USDC locked** and the devnet explorer link.
-- **settle** (resolver signs): would move the vault balance to the treasury. A second settle does not pay twice. Settle, when the app sends one, pays the treasury, not the supermarket.
-- **refund** (resolver signs): would return the vault balance to the buyer.
-
-The buyer cannot sign `settle` or `refund`. There is no separate fee in this cut: settle would send the whole locked amount to the treasury. The app does not broadcast `settle` or `refund` today. `POST /api/solana-settle` does not send either instruction. When a resolver check would otherwise send, that route returns `409` with `the custody program is not deployed yet`. Clients never embed a deployed address; they pass the program id from `SOLANA_ESCROW_ID`. See [`programs/custody/README.md`](programs/custody/README.md).
-
----
-
-## Honest scope
-
-This Dev3pack delivery is a **devnet demo**.
-
-- The supermarket catalogue and cart (Día, and Coto where wired) come from live store data over MCP, not a fake inventory.
-- Payments on this demo use **Circle devnet USDC**, which has no cash value. The on-ramp behind the pay link is a **sandbox**.
-- The new custody program is the on-chain hold for that test USDC. The program id is public above, with a Solana Explorer devnet link. A sample lock transaction can be opened from **View on explorer** after a shopper signs a Coto lock.
-- The demo is about building the cart, funding it, and locking the funds. Settle and refund are in the program, but the app does not send them today. The demo does not claim to complete a live supermarket card payment in every path shown this weekend.
-- An earlier Solana Anchor escrow (`BFa1gZL9kVVo8Mq5gaDRM5RiCG4NDiyHLbpymfXvLz9d`) and a Stellar build already existed before this hackathon. They are not what this submission asks you to judge first. See the section below.
+5. Once the funds are in, the shopper locks the USDC in the custody program. On a Coto cart, choose **Proceed to checkout**, press **Lock USDC**, and sign. `CustodyStatus` shows **USDC locked**, with **View on explorer** for that signature on Solana devnet.
 
 ---
 
@@ -96,9 +92,10 @@ Changuito started in September 2026. **Before 27 November 2026** we already had:
 - a shopper funding link, so someone else can pay a cart;
 - `apps/pay`, the payer page at [pay.changuito.me](https://pay.changuito.me);
 - English as the default shopper language;
-- locking a Coto basket in the new custody program with the shopper's Pollar Solana wallet (PR [#20](https://github.com/tote-hq/changuito-dev3pack/pull/20)). The program also has settle and refund; the app does not broadcast those two today;
+- locking a Coto basket in the new custody program with the shopper's Pollar Solana wallet (PR [#20](https://github.com/tote-hq/changuito-dev3pack/pull/20));
 - schema work so wallet addresses can be Solana or Stellar (PR [#26](https://github.com/tote-hq/changuito-dev3pack/pull/26));
-- the in-app game "Jugá vs. un Changuito de IA" at `/game` (PRs [#14](https://github.com/tote-hq/changuito-dev3pack/pull/14), [#17](https://github.com/tote-hq/changuito-dev3pack/pull/17), [#18](https://github.com/tote-hq/changuito-dev3pack/pull/18), [#21](https://github.com/tote-hq/changuito-dev3pack/pull/21), [#24](https://github.com/tote-hq/changuito-dev3pack/pull/24), [#25](https://github.com/tote-hq/changuito-dev3pack/pull/25)), including a Byte Arena manifest, a mobile layout, a Play link in the shop menu, and a house rival when nobody has finished today's aisle.
+- the in-app game "Jugá vs. un Changuito de IA" at `/game` (PRs [#14](https://github.com/tote-hq/changuito-dev3pack/pull/14), [#17](https://github.com/tote-hq/changuito-dev3pack/pull/17), [#18](https://github.com/tote-hq/changuito-dev3pack/pull/18), [#21](https://github.com/tote-hq/changuito-dev3pack/pull/21), [#24](https://github.com/tote-hq/changuito-dev3pack/pull/24), [#25](https://github.com/tote-hq/changuito-dev3pack/pull/25)), including a Byte Arena manifest, a mobile layout, a Play link in the shop menu, and a house rival when nobody has finished today's aisle;
+- a CI workflow that runs the automated test suite on every pull request (PR [#55](https://github.com/tote-hq/changuito-dev3pack/pull/55)).
 
 ---
 
@@ -158,6 +155,8 @@ cargo test
 
 ## Tests
 
+1,100+ automated tests run in CI, including 8 Rust tests for the custody program: [CI run 46232949466](https://github.com/tote-hq/changuito-dev3pack/actions/runs/46232949466).
+
 ```bash
 npm test                           # shopper, MCP, and related unit tests
 npm run typecheck -w @changuito/web
@@ -181,6 +180,7 @@ docs/                  judges path, UI mocks, architecture diagram, and related 
 docs/ui-mocks/         branded page mocks and the shopper flow
 docs/architecture/     system diagram (Mermaid, SVG, and PNG)
 BYTE_GAME.md           Byte Arena manifest (also served at /BYTE_GAME.md)
+LICENSE                MIT License
 ```
 
 Some older Stellar contracts, bindings, and deploy docs still live in this tree because the repo started from that product. The demo configuration is `solana_enabled` true and `stellar_enabled` false. For this hackathon, start with `programs/custody`, `apps/pay`, the shopper funding and custody routes, and `/game`. [docs/stellar.md](docs/stellar.md) and [docs/stellar-report.md](docs/stellar-report.md) describe the Stellar path. They are not a claim that Stellar was removed.
