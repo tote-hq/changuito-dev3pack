@@ -26,6 +26,8 @@ These documents describe the Stellar path. That path stays in the tree and is of
 
 | Document | What it is |
 |---|---|
+| [ui-mocks/](ui-mocks/) | Branded mocks of the shop, sign-in, game, and pay pages, plus the shopper flow. |
+| [architecture/](architecture/) | System diagram of the technologies this repo actually uses (Mermaid, SVG, and PNG). |
 | [architecture.md](architecture.md) | System boundaries. The payment section still describes the Stellar rail that remains in the code. |
 | [flows.md](flows.md) | Older checkout flows, including that Stellar rail. |
 | [tech-stack.md](tech-stack.md) | Dependencies, data stores, and environment variable names. |
