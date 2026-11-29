@@ -43,15 +43,16 @@ test('the composer placeholder clears 4.5:1 on the field and on the page', () =>
   assert.ok(ratio(placeholder, token('chg-offwhite')) >= 4.5, `on --bg: ${ratio(placeholder, token('chg-offwhite')).toFixed(2)}`);
 });
 
-test('the modo real badge is espresso on sunflower, and clears 4.5:1', () => {
+test('the modo real badge is a surface pill, visible on sunflower, and clears 4.5:1', () => {
   const body = rule(".mode-badge[data-mode='mainnet']");
-  assert.match(body, /background:\s*var\(--brand\)/);
-  assert.match(body, /color:\s*var\(--brand-ink\)/);
-  // --brand and --brand-ink are aliases; check what they resolve to.
-  assert.match(css, /--brand:\s*var\(--chg-sunflower\)/);
-  assert.match(css, /--brand-ink:\s*var\(--chg-espresso\)/);
-  const r = ratio(token('chg-espresso'), token('chg-sunflower'));
-  assert.ok(r >= 4.5, `espresso on sunflower: ${r.toFixed(2)}`);
+  assert.match(body, /background:\s*var\(--surface\)/);
+  assert.match(body, /color:\s*var\(--text\)/);
+  assert.match(body, /border-color:\s*var\(--chg-espresso\)/);
+  // Light: --text resolves through --chg-espresso on white/--surface.
+  const r = ratio(token('chg-espresso'), '#ffffff');
+  assert.ok(r >= 4.5, `espresso on surface: ${r.toFixed(2)}`);
+  // The sunflower bar itself must not be the badge background, or the chip vanishes.
+  assert.doesNotMatch(body, /background:\s*var\(--brand\)/);
 });
 
 test('--warn-ink still clears 4.5:1 on both surfaces it is used on', () => {

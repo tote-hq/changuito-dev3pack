@@ -6,7 +6,18 @@ import { track, trackLoginStart } from '../lib/analytics';
 import { CHUNK_UNITS } from '../lib/faucet-policy.ts';
 import { usdcAmount } from '../lib/faucet-copy.ts';
 import { modeCopyFor, previewMasthead } from '../lib/mode-copy.ts';
-import { OPEN_FAUCET_EVENT } from '../lib/onboarding.ts';
+import {
+  networkForChooser,
+  writeLoginNetworkPref,
+} from '../lib/login-network-pref.ts';
+import { pollarEnabledOn } from '../lib/pollar.ts';
+import {
+  clearPreviewSessionUrl,
+  isLocalPreviewHost,
+  previewSessionFrom,
+  previewSessionUrl,
+  type PreviewKind,
+} from '../lib/preview-session.ts';
 import { initials, profileCopy } from '../lib/profile-copy.ts';
 import { resetPostHog } from '../lib/posthog.ts';
 import { ensureUserCookie, forgetUserCookie } from '../lib/session-login.ts';
@@ -18,6 +29,7 @@ import { uiCopy } from '../lib/ui-copy.ts';
 import { useLang } from './LangProvider';
 import { useNetwork } from './NetworkProvider';
 import { FaucetConfirm } from './FaucetConfirm';
+import { SignInChooser } from './SignInChooser';
 import { ProfileModal } from './ProfileModal';
 import { ReceiveModal } from './ReceiveModal';
 
@@ -35,7 +47,7 @@ import { ReceiveModal } from './ReceiveModal';
 export function WalletWidget() {
   const wallet = useWallet();
   const lang = useLang();
-  const { network, mode: appMode } = useNetwork();
+  const { network, mode: appMode, mountNetwork, setMountNetwork } = useNetwork();
   const copy = uiCopy(lang).wallet;
   const mode = modeCopyFor(appMode, network, lang);
   const masthead = previewMasthead(lang);
@@ -48,6 +60,9 @@ export function WalletWidget() {
   const [note, setNote] = useState<string | null>(null);
   const [noteError, setNoteError] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [pendingLogin, setPendingLogin] = useState<PreviewKind | null>(null);
+  const [preview, setPreview] = useState<PreviewKind | null>(null);
   const [receiving, setReceiving] = useState(false);
   const [showingProfile, setShowingProfile] = useState(false);
   const profileButton = useRef<HTMLButtonElement>(null);
@@ -61,18 +76,9 @@ export function WalletWidget() {
     return () => clearTimeout(t);
   }, [note]);
 
-  // The onboarding card's "faucet" link (BetaOnboarding.tsx) opens the same
-  // confirm as the button below. It is only a link once signed in, and the
-  // listener only acts with a wallet, so a signed-out event does nothing.
   useEffect(() => {
-    if (!address || funding) return;
-    const open = () => {
-      setNote(null);
-      setConfirming(true);
-    };
-    window.addEventListener(OPEN_FAUCET_EVENT, open);
-    return () => window.removeEventListener(OPEN_FAUCET_EVENT, open);
-  }, [address, funding]);
+    setPreview(previewSessionFrom(window.location.search, window.location.hostname));
+  }, []);
 
   const wasAuthed = useRef(wallet.authenticated);
   useEffect(() => {
@@ -105,6 +111,10 @@ export function WalletWidget() {
   // cookie, the stored chats (history, carts, receipts, postcode), Pollar's
   // session, and — by reloading — everything held in memory.
   function signOut() {
+    if (preview) {
+      window.location.assign(clearPreviewSessionUrl(window.location.pathname + window.location.search));
+      return;
+    }
     track('logout');
     setShowingProfile(false);
     forgetUserCookie();
@@ -116,6 +126,34 @@ export function WalletWidget() {
       .catch(() => null)
       .finally(() => window.location.reload());
   }
+
+  function pickSignIn(kind: PreviewKind) {
+    setChoosing(false);
+    const net = networkForChooser(kind);
+    if (!pollarEnabledOn(net)) {
+      // Local visual review without a Pollar key. Off localhost, say so.
+      if (isLocalPreviewHost(window.location.hostname)) {
+        window.location.assign(previewSessionUrl(kind, window.location.pathname + window.location.search));
+        return;
+      }
+      setNoteError(true);
+      setNote(copy.modeUnavailable);
+      return;
+    }
+    writeLoginNetworkPref(window.localStorage, net);
+    setMountNetwork(net);
+    setPendingLogin(kind);
+  }
+
+  // Login after the chosen Pollar client is mounted and ready. If the
+  // mount was already on that network, this runs on the same tick's effect.
+  useEffect(() => {
+    if (!pendingLogin) return;
+    if (mountNetwork !== networkForChooser(pendingLogin)) return;
+    if (!wallet.ready || !wallet.enabled) return;
+    setPendingLogin(null);
+    trackLoginStart(() => wallet.login());
+  }, [pendingLogin, mountNetwork, wallet.ready, wallet.enabled, wallet.login]);
 
   async function fund() {
     if (!address) return;
@@ -160,7 +198,7 @@ export function WalletWidget() {
     });
   }
 
-  if (!address) {
+  if (!address && !preview) {
     const android = wallet.androidChoices && wallet.enabled;
     return (
       <div
@@ -177,9 +215,7 @@ export function WalletWidget() {
           <span className="sr-only">{wallet.ready ? copy.androidLead : copy.verifying}</span>
         ) : wallet.enabled ? (
           <span className="topbar-muted topbar-hint">{masthead.hint}</span>
-        ) : (
-          <span className="topbar-muted">{copy.unconfigured}</span>
-        )}
+        ) : null}
         {android ? (
           <>
             <button
@@ -214,26 +250,15 @@ export function WalletWidget() {
               {phoneBusy ? copy.nativeBusy : copy.connectCta}
             </button>
           </>
-        ) : wallet.enabled ? (
+        ) : (
           <button
             type="button"
             className="btn topbar-btn"
-            onClick={() => trackLoginStart(wallet.login)}
-            disabled={!wallet.ready}
+            data-testid="header-signin"
+            aria-label={copy.signInAria}
+            onClick={() => setChoosing(true)}
           >
-            {masthead.action}
-          </button>
-        ) : null}
-        {android ? null : (
-          <button
-            type="button"
-            className="btn topbar-btn"
-            data-testid="wallet-mobile"
-            aria-label={copy.phoneAria}
-            disabled={phoneBusy}
-            onClick={connectPhone}
-          >
-            {copy.phoneCta}
+            {copy.signIn}
           </button>
         )}
         {note ? (
@@ -245,13 +270,33 @@ export function WalletWidget() {
             {copy.signedOut}
           </p>
         ) : null}
+        {choosing ? <SignInChooser onPick={pickSignIn} onClose={() => setChoosing(false)} /> : null}
       </div>
     );
   }
 
+  const isRealMode = preview ? preview === 'real' : appMode === 'production' && network === 'mainnet';
+
   return (
     <div className="topbar-wallet ph-no-capture">
-      {wallet.androidChoices && wallet.kind === 'privy' ? (
+      <span
+        className="mode-badge"
+        data-mode={isRealMode ? 'mainnet' : 'testnet'}
+        data-testid="mode-badge"
+      >
+        {isRealMode ? copy.modeReal : copy.modeTest}
+      </span>
+      <button
+        type="button"
+        className="btn topbar-btn topbar-signout"
+        data-testid="header-signout"
+        aria-label={copy.signOut}
+        onClick={signOut}
+      >
+        <HeaderLogoutIcon />
+        <span>{copy.signOut}</span>
+      </button>
+      {address && wallet.androidChoices && wallet.kind === 'privy' ? (
         <button
           type="button"
           className="btn topbar-btn"
@@ -264,6 +309,7 @@ export function WalletWidget() {
           {phoneBusy ? copy.nativeBusy : copy.linkCta}
         </button>
       ) : null}
+      {address ? (
       <button
         ref={fundButton}
         type="button"
@@ -278,13 +324,17 @@ export function WalletWidget() {
       >
         {funding ? copy.funding : copy.fundCta}
       </button>
+      ) : null}
 
+      {address ? (
       <span className="topbar-balance" data-testid="wallet-balance">
         <strong>{data ? data.usdcDisplay : '-'}</strong>
         <span className="topbar-unit">{mode.balanceUnit}</span>
         {loading ? <span className="sr-only">{copy.refreshing}</span> : null}
       </span>
+      ) : null}
 
+      {address ? (
       <button
         ref={profileButton}
         type="button"
@@ -296,6 +346,7 @@ export function WalletWidget() {
       >
         {initials(wallet.email, address)}
       </button>
+      ) : null}
 
       {error || note ? (
         <p className={error || noteError ? 'topbar-toast is-error' : 'topbar-toast'} role={error || noteError ? 'alert' : 'status'}>
@@ -303,7 +354,7 @@ export function WalletWidget() {
         </p>
       ) : null}
 
-      {showingProfile ? (
+      {showingProfile && address ? (
         <ProfileModal
           address={address}
           email={wallet.email ?? null}
@@ -324,7 +375,7 @@ export function WalletWidget() {
         />
       ) : null}
 
-      {receiving ? (
+      {receiving && address ? (
         <ReceiveModal
           address={address}
           trustline="not-needed"
@@ -338,7 +389,7 @@ export function WalletWidget() {
         />
       ) : null}
 
-      {confirming ? (
+      {confirming && address ? (
         <FaucetConfirm
           balanceUnits={data ? BigInt(data.usdc) : null}
           onClose={() => {
@@ -352,5 +403,15 @@ export function WalletWidget() {
         />
       ) : null}
     </div>
+  );
+}
+
+function HeaderLogoutIcon() {
+  return (
+    <svg className="wallet-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
   );
 }

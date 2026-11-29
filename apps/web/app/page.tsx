@@ -1,6 +1,5 @@
 import { PUBLIC_LEGAL } from '@changuito/trust';
 
-import { BetaOnboarding } from '../components/BetaOnboarding';
 import { Chat } from '../components/Chat';
 import { Deck } from '../components/Deck';
 import { GameLauncher } from '../components/GameLauncher';
@@ -70,7 +69,6 @@ export default async function Home() {
                   </p>
                   <GameLauncher />
                 </header>
-                <BetaOnboarding />
                 <HumanGate siteKey={siteKey}>
                   <Chat />
                 </HumanGate>

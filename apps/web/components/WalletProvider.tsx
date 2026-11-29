@@ -6,9 +6,10 @@ import '@pollar/react/styles.css';
 import { useCallback, useState } from 'react';
 
 import { gatedFreighter } from '../lib/freighter-gate.ts';
-import { LOGIN_NETWORK, pollarApiKey, pollarEnabled, pollarNetwork } from '../lib/pollar.ts';
+import { LOGIN_NETWORK, pollarApiKey, pollarEnabled, pollarEnabledOn, pollarNetwork } from '../lib/pollar.ts';
 import { E2eCheckoutWallet } from './E2eCheckoutWallet';
 import { ModeSync } from './ModeSync';
+import { useNetwork } from './NetworkProvider';
 import { PollarSpanish } from './PollarSpanish';
 import { WalletBridge } from './WalletBridge';
 
@@ -23,18 +24,18 @@ void WalletType.FREIGHTER;
  * the children render exactly as they are: chat, search and cart all work, and
  * only the paying half is missing.
  *
- * ## There is no `key={network}` here, and putting one back would hang the app
+ * ## Remount on the chosen login key, never on the session-derived network
  *
- * There used to be. A Pollar dashboard key is network-scoped, so two modes
- * meant two clients holding two sessions, and remounting on a mode change was
- * correct — those were different accounts with different money.
+ * A Pollar dashboard key is network-scoped, so mainnet and testnet are two
+ * clients holding two sessions. The sign-in chooser picks the key *before*
+ * login, and `key={mountNetwork}` remounts that client while the shopper is
+ * still signed out. That is the correct remount.
  *
- * There is one login network now (lib/pollar.ts), so there is nothing to
- * remount *for*. Worse, remounting would be a trap: the network is derived
- * from the session now, so signing in changes the network, a `key` on the
- * network would remount the provider, remounting drops the session, and
- * dropping the session puts the visitor back in preview — where they can
- * sign in again, forever. The provider must outlive the mode change it causes.
+ * The hang loop is remounting on `network` from ModeSync: signing in changes
+ * the session-derived network, a `key` on that value remounts the provider,
+ * remounting drops the session, and the shopper is back in preview, able to
+ * sign in again, forever. `mountNetwork` is independent of that value and
+ * does not change when the session appears.
  *
  * Freighter is registered next to the built-in methods (email / Google), gated
  * so an extension pointed at the wrong network cannot open a session.
@@ -47,15 +48,22 @@ void WalletType.FREIGHTER;
  * and client and buy a hydration mismatch instead.
  */
 export function WalletProvider({ children }: { children: React.ReactNode }) {
+  // Hook order is fixed: this hook always runs, then the branches below.
+  const { mountNetwork } = useNetwork();
   // Literal member reads so Next inlines both. A helper-only read would ship
   // the production value (unset) into the dev bundle and the harness would
   // never mount. The helper in lib/e2e-checkout.ts is the same condition.
   const harness =
     process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_E2E_CHECKOUT === '1';
   if (harness) return <E2eCheckoutWallet>{children}</E2eCheckoutWallet>;
-  if (!pollarEnabled || LOGIN_NETWORK === null) return <>{children}</>;
+  const net = pollarEnabledOn(mountNetwork) ? mountNetwork : LOGIN_NETWORK;
+  if (!pollarEnabled || net === null) return <>{children}</>;
 
-  return <PollarMount network={LOGIN_NETWORK}>{children}</PollarMount>;
+  return (
+    <PollarMount key={net} network={net}>
+      {children}
+    </PollarMount>
+  );
 }
 
 function PollarMount({ network, children }: { network: 'testnet' | 'mainnet'; children: React.ReactNode }) {
@@ -71,7 +79,7 @@ function PollarMount({ network, children }: { network: 'testnet' | 'mainnet'; ch
       }}
     >
       <PollarSpanish />
-      <ModeSync onMismatch={onMismatch} />
+      <ModeSync loginNetwork={network} onMismatch={onMismatch} />
       {mismatch ? (
         <p className="wallet-error" role="alert" data-testid="network-mismatch">
           {mismatch}
