@@ -132,27 +132,31 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const wallet = useWallet();
   const [scoped, setScoped] = useState(false);
   useEffect(() => {
+    // A Solana session never grows a G-address. Using that pubkey as the local
+    // owner is what stops the "wallet still being created" wait from holding
+    // the chat list forever. It is not the session cookie.
+    const accountAddress = wallet.address ?? wallet.solanaAddress ?? null;
     const decision = accountDecision({
       ready: wallet.ready,
       authenticated: wallet.authenticated,
-      address: wallet.address,
+      address: accountAddress,
       owner: readOwner(),
     });
     if (decision === 'wait') return;
     if (decision === 'wipe') {
       wipeLocalAccount();
       if (scoped) {
-        if (wallet.address) writeOwner(wallet.address);
+        if (accountAddress) writeOwner(accountAddress);
         window.location.reload();
         return;
       }
     }
-    if (wallet.address) writeOwner(wallet.address);
+    if (accountAddress) writeOwner(accountAddress);
     if (!scoped) {
       setScoped(true);
       setChats(listChats());
     }
-  }, [wallet.ready, wallet.authenticated, wallet.address, scoped]);
+  }, [wallet.ready, wallet.authenticated, wallet.address, wallet.solanaAddress, scoped]);
 
   const publish = useCallback(
     ({ state, sessionId }: PublishInput) => {

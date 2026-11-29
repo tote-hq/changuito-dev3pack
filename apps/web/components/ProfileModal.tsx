@@ -39,16 +39,19 @@ export function ProfileModal({
   onLogout,
   onSaved,
   initialTab = 'general',
+  showReceive = true,
 }: {
   onClose: () => void;
   address: string;
   email: string | null;
-  /** Closes this dialog and opens the address QR. */
+  /** Closes this dialog and opens the address QR. Unused when `showReceive` is false. */
   onReceive: () => void;
   onLogout: () => void;
   /** The Día details were saved: the caller closes this dialog and says so. */
   onSaved?: () => void;
   initialTab?: ProfileTab;
+  /** A Solana session shows the address as text. The Stellar receive QR does not apply. */
+  showReceive?: boolean;
 }) {
   const copy = profileCopy(useLang());
   return (
@@ -56,7 +59,16 @@ export function ProfileModal({
       copy={copy}
       onClose={onClose}
       initialTab={initialTab}
-      general={<ProfileGeneral copy={copy} address={address} email={email} onReceive={onReceive} onLogout={onLogout} />}
+      general={
+        <ProfileGeneral
+          copy={copy}
+          address={address}
+          email={email}
+          onReceive={onReceive}
+          onLogout={onLogout}
+          showReceive={showReceive}
+        />
+      }
       dia={<ProfileLoader copy={copy} onSaved={onSaved} />}
     />
   );
@@ -147,12 +159,14 @@ export function ProfileGeneral({
   email,
   onReceive,
   onLogout,
+  showReceive = true,
 }: {
   copy: ProfileCopy;
   address: string;
   email: string | null;
   onReceive: () => void;
   onLogout: () => void;
+  showReceive?: boolean;
 }) {
   const wallet = uiCopy(useLang()).wallet;
   return (
@@ -165,16 +179,22 @@ export function ProfileGeneral({
           {email ? <strong className="profile-email">{email}</strong> : null}
           <span className="wallet-muted profile-addr-row">
             {copy.addressLabel}:{' '}
-            <button
-              type="button"
-              className="wallet-addr"
-              data-testid="wallet-receive"
-              aria-haspopup="dialog"
-              onClick={onReceive}
-              title={wallet.addressTitle(address)}
-            >
-              {address}
-            </button>
+            {showReceive ? (
+              <button
+                type="button"
+                className="wallet-addr"
+                data-testid="wallet-receive"
+                aria-haspopup="dialog"
+                onClick={onReceive}
+                title={wallet.addressTitle(address)}
+              >
+                {address}
+              </button>
+            ) : (
+              <span className="wallet-addr" data-testid="profile-address">
+                {address}
+              </span>
+            )}
           </span>
         </div>
       </div>
