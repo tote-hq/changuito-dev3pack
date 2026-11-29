@@ -58,6 +58,14 @@ export default async function FundingPage({
       </main>
     );
   }
+  if (view.kind === 'under_minimum') {
+    return (
+      <main>
+        <h1>Below the demo minimum</h1>
+        <p>This cart is below the sandbox minimum, so no payment was started.</p>
+      </main>
+    );
+  }
   if (view.kind === 'unavailable') {
     return (
       <main>

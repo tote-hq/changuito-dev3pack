@@ -28,6 +28,7 @@ export type View =
   | { kind: 'mismatch' }
   | { kind: 'expired' }
   | { kind: 'over_limit' }
+  | { kind: 'under_minimum' }
   | { kind: 'unavailable' }
   | {
       kind: 'pay';
@@ -57,12 +58,13 @@ export async function openFunding(row: Row | null, queryWallet: string, now: Dat
     if (quote.reason === 'too_large' || quote.reason === 'no_liquidity') {
       return { view: { kind: 'over_limit' }, patch: null };
     }
+    if (quote.reason === 'too_small') return { view: { kind: 'under_minimum' }, patch: null };
     return { view: { kind: 'unavailable' }, patch: null };
   }
   if (quote.usdc > USDC_CAP) return { view: { kind: 'over_limit' }, patch: null };
 
   const order: OrderResult = await ramp.createOrder({
-    amountUsdc: quote.usdc,
+    amountArs: row.amount_ars,
     wallet: row.wallet,
     idempotencyKey: row.id,
   });

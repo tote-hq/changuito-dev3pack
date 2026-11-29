@@ -35,7 +35,7 @@ function ramp(over: Partial<Ramp> = {}): Ramp & { orders: number } {
       state.orders += 1;
       assert.equal(input.wallet, WALLET);
       assert.equal(input.idempotencyKey, row().id);
-      assert.equal(input.amountUsdc, 2);
+      assert.equal(input.amountArs, 12000);
       return { ok: true, id: 'ord_1', link: 'https://sandbox.example/pay', status: 'awaiting_transfer' };
     },
     async readStatus() {
@@ -128,11 +128,14 @@ test('quote and order bodies match the ramp contract', () => {
   assert.deepEqual(quoteBody(12000), {
     direction: 'onramp',
     fiat: 'ARS',
-    amount: 12000,
+    amount: '12000.00',
     denomination: 'fiat',
   });
-  assert.equal(orderBody({ amountUsdc: 2, wallet: WALLET, idempotencyKey: 'row' }).idempotency_key, 'row');
-  assert.equal(orderBody({ amountUsdc: 2, wallet: WALLET, idempotencyKey: 'row' }).wallet, WALLET);
+  const order = orderBody({ amountArs: 7250.5, wallet: WALLET, idempotencyKey: 'row' });
+  assert.equal(order.idempotency_key, 'row');
+  assert.equal(order.wallet, WALLET);
+  assert.equal(order.amount, '7250.50');
+  assert.equal(order.denomination, 'fiat');
 });
 
 test('unknown ramp statuses are not shown', () => {
@@ -141,6 +144,27 @@ test('unknown ramp statuses are not shown', () => {
   assert.equal(statusFromBody({ status: 'completed', link: 'https://secret' }), 'completed');
   assert.equal(statusFromBody({ status: 'nope' }), null);
   assert.equal(parseQuote(400, { error: 'too_large' }).ok, false);
+});
+
+test('the quote is read the way the sandbox ramp answers it', () => {
+  const answer = { direction: 'onramp', fiat: { code: 'ARS', amount: '5000.00' }, usdc: { amount: '3.254545' } };
+  assert.deepEqual(parseQuote(200, answer), { ok: true, usdc: 3.254545 });
+  const refusal = (code: string) => ({ error: { code, message: 'x' } });
+  assert.deepEqual(parseQuote(422, refusal('too_large')), { ok: false, reason: 'too_large' });
+  assert.deepEqual(parseQuote(422, refusal('too_small')), { ok: false, reason: 'too_small' });
+  assert.deepEqual(parseQuote(422, refusal('no_liquidity')), { ok: false, reason: 'no_liquidity' });
+  assert.deepEqual(parseQuote(401, refusal('unauthorized')), { ok: false, reason: 'unavailable' });
+});
+
+test('a cart below the sandbox minimum says so and creates no order', async () => {
+  const client = ramp({
+    async quote() {
+      return { ok: false, reason: 'too_small' };
+    },
+  });
+  const opened = await openFunding(row(), WALLET, now, client);
+  assert.deepEqual(opened, { view: { kind: 'under_minimum' }, patch: null });
+  assert.equal(client.orders, 0);
 });
 
 test('the worker sends the bearer and returns no token', async () => {
