@@ -9,6 +9,7 @@ import { NetworkProvider } from '../components/NetworkProvider';
 import { ShopProvider } from '../components/ShopProvider';
 import { TopBar } from '../components/TopBar';
 import { WalletProvider } from '../components/WalletProvider';
+import { chainFlags } from '../lib/config.ts';
 import { COPYRIGHT_LINE, TRUST_SEPARATOR } from '../lib/founder-trust-copy';
 import { turnstileSiteKey } from '../lib/human-gate';
 import { inLang } from '../lib/lang.ts';
@@ -23,6 +24,7 @@ export default async function Home() {
   // Read here rather than in a provider effect so the first HTML is already in
   // the shopper's language. See components/LangProvider.tsx.
   const lang = await langFromCookie();
+  const chains = await chainFlags();
   return (
     // Outermost, above the network: every provider below draws words, and the
     // mode copy is one of the things that gets translated.
@@ -31,7 +33,7 @@ export default async function Home() {
           which key that provider is built with, so it has to be decided
           above it. */}
       <NetworkProvider>
-        <WalletProvider>
+        <WalletProvider chains={chains}>
           <ShopProvider>
             {/* Above the deck and outside it: the bar spans the window at
                 every width, including the three-column one. */}
