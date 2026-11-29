@@ -401,12 +401,15 @@ export function diaCartClosedMessage(
   return undefined;
 }
 
-/** New adds go to Coto while Día is off, except the closed Día cart above. */
+/**
+ * New adds go to Coto while Día is off, including when a Día cart already
+ * has lines. That cart takes no new Día line; the add is steered to Coto.
+ */
 export function addGoesToCoto(
   diaEnabled: boolean,
-  cart: { retailer?: string; lines?: readonly unknown[] } | undefined,
+  _cart?: { retailer?: string; lines?: readonly unknown[] } | undefined,
 ): boolean {
-  return diaEnabled === false && diaCartClosedMessage(cart, diaEnabled) === undefined;
+  return diaEnabled === false;
 }
 
 

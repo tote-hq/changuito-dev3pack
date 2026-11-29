@@ -11,6 +11,7 @@ import type { SessionSnapshot } from '@changuito/mcp/session';
 import type { RenderCache } from './agent/render-tools.ts';
 import { autoRenderCart, foreignCartSku, rememberStructured, type CotoCacheItem } from './agent/render-tools.ts';
 import { chainChoiceOn } from './agent/search-compare.ts';
+import { DIA_LINES_CLOSED, diaCartClosedMessage } from './agent/prompt.ts';
 import { freezeAllowed } from './checkout/coto-real.ts';
 import type { UiEvent } from './protocol.ts';
 
@@ -41,6 +42,29 @@ export type ParseCartAdd =
 /** A Día card click while Día search is off. The Coto click is unchanged. */
 export function diaChainRefused(diaEnabled: boolean, chain: 'dia' | 'coto'): boolean {
   return diaEnabled === false && chain === 'dia';
+}
+
+/**
+ * Point a model `add_to_cart` at Coto while Día search is off.
+ * The first call is `choose_retailer` for Coto. A Día basket that already
+ * has lines makes that call fail, so the same switch is repeated with
+ * `replace_cart` and the Día line is not written. The notice stays on the
+ * tool result either way.
+ */
+export async function runCotoAddSteer(args: {
+  diaOn: boolean;
+  order: string | undefined;
+  cart: { retailer?: string; lines?: readonly unknown[] } | undefined;
+  call: (name: string, input: Record<string, unknown>) => Promise<{ isError: boolean }>;
+}): Promise<{ proceed: boolean; notice?: string }> {
+  if (args.diaOn || args.order === 'coto') return { proceed: true };
+  const notice = diaCartClosedMessage(args.cart, false);
+  let chosen = await args.call('choose_retailer', { retailer: 'coto' });
+  if (chosen.isError && notice) {
+    chosen = await args.call('choose_retailer', { retailer: 'coto', replace_cart: true });
+  }
+  if (chosen.isError) return { proceed: false, notice: notice ?? DIA_LINES_CLOSED };
+  return { proceed: true, notice };
 }
 
 export function parseCartAddBody(raw: unknown): ParseCartAdd {

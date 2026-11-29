@@ -20,9 +20,10 @@ import { classifyTopic, offTopicRefusal } from './topic-guard.ts';
 import { anthropicProvider } from './providers/anthropic';
 import { openaiProvider } from './providers/openai';
 import type { HopResult } from './providers/types';
+import { runCotoAddSteer } from '../cart-add.ts';
 import { freezeAllowed, freezeCotoReal } from '../checkout/coto-real.ts';
 import { isBuildCartMessage } from '../retailer-choice.ts';
-import { autoCompareOn, beginChainSearch, beginDualSearch, chainChoiceOn, dualCheckoutStamp, productSearchPlan, searchCotoCatalog, searchMode } from './search-compare';
+import { autoCompareOn, beginChainSearch, beginDualSearch, chainChoiceOn, dualCheckoutStamp, productSearchPlan, searchMode, searchProductsForSession } from './search-compare';
 import {
   autoRenderCart,
   cartWriteNeedsChoice,
@@ -204,6 +205,8 @@ function refusedCartCall(
     priorAssistant: string;
     cache: RenderCache;
     owner: string | null;
+    /** Día search is off, so this add is steered to Coto and is not a foreign Día line. */
+    allowCotoAdd?: boolean;
   },
 ): Anthropic.ToolResultBlockParam | undefined {
   if (use.name === 'choose_retailer') {
@@ -226,6 +229,7 @@ function refusedCartCall(
     return undefined;
   }
   if (use.name !== 'add_to_cart') return undefined;
+  if (ctx.allowCotoAdd && ctx.order !== 'coto') return undefined;
   if (cartWriteNeedsChoice(ctx.dual, ctx.order)) {
     return toolError(
       use.id,
@@ -517,13 +521,14 @@ export async function runTurn(
       let result: Anthropic.ToolResultBlockParam;
       const held = await custodyRefusal(use, session, lang);
       const closedDia = use.name === 'add_to_cart' ? diaCartClosedMessage(turn.cache.cart, diaOn) : undefined;
-      const refused = held ?? (closedDia ? toolError(use.id, closedDia) : undefined) ?? refusedCartCall(use, {
+      const refused = held ?? refusedCartCall(use, {
         dual,
         order,
         userText,
         priorAssistant,
         cache: turn.cache,
         owner,
+        allowCotoAdd: use.name === 'add_to_cart' && !diaOn,
       });
       if (refused) {
         result = refused;
@@ -537,10 +542,13 @@ export async function runTurn(
         };
       } else if (RENDER_TOOL_NAMES.has(use.name)) {
         result = runRenderTool(turn.cache, use, emit);
-      } else if (plan === 'none') {
-        result = toolError(use.id, 'Search is off.');
-      } else if (plan === 'coto') {
-        const note = await searchCotoCatalog({
+      } else if (plan === 'none' || plan === 'coto') {
+        const searched = await searchProductsForSession({
+          compareOn,
+          cotoEnabled: retailers.enabled.coto === true,
+          diaEnabled: diaOn,
+          retailer: session.state.getLocation()?.retailer,
+          order,
           id: use.id,
           query,
           postalCode,
@@ -548,8 +556,17 @@ export async function runTurn(
           emit,
           quiet: buildTurn,
           cotoLineIds: session.state.cotoLines().map((line) => line.id),
+          callMcp: async (toolUse) => {
+            const call = await callMcpTool(session.client, toolUse);
+            return call;
+          },
         });
-        result = { type: 'tool_result', tool_use_id: use.id, content: note };
+        result = {
+          type: 'tool_result',
+          tool_use_id: use.id,
+          content: searched.content,
+          ...(searched.isError ? { is_error: true } : {}),
+        };
       } else {
         const searchDia = async (term: string) => {
           const wider = await callMcpTool(session.client, {
@@ -587,17 +604,17 @@ export async function runTurn(
                 })
               : undefined;
         let steered: Anthropic.ToolResultBlockParam | undefined;
-        if (
-          use.name === 'add_to_cart' &&
-          addGoesToCoto(diaOn, turn.cache.cart) &&
-          session.state.getOrder() !== 'coto'
-        ) {
-          const chosen = await callMcpTool(session.client, {
-            id: `${use.id}:coto`,
-            name: 'choose_retailer',
-            input: { retailer: 'coto' },
+        if (use.name === 'add_to_cart' && addGoesToCoto(diaOn, turn.cache.cart) && session.state.getOrder() !== 'coto') {
+          const steer = await runCotoAddSteer({
+            diaOn,
+            order: session.state.getOrder(),
+            cart: turn.cache.cart,
+            call: async (name, input) => {
+              const chosen = await callMcpTool(session.client, { id: `${use.id}:coto`, name, input });
+              return { isError: chosen.block.is_error === true };
+            },
           });
-          if (chosen.block.is_error === true) steered = toolError(use.id, DIA_LINES_CLOSED);
+          if (!steer.proceed) steered = toolError(use.id, steer.notice ?? DIA_LINES_CLOSED);
         }
         if (steered) {
           result = steered;
@@ -605,6 +622,9 @@ export async function runTurn(
           const call = await callMcpTool(session.client, use);
           rememberStructured(turn.cache, call.structured);
           result = call.block;
+          if (use.name === 'add_to_cart' && closedDia) {
+            result = { ...result, content: appendCompareNote(result.content, closedDia) };
+          }
           if (chainSearch) {
             const note = await chainSearch.finish({
               products: productsOf(call.structured),

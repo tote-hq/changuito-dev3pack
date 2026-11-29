@@ -123,6 +123,53 @@ export async function searchCotoCatalog(args: {
   }).finish();
 }
 
+/**
+ * One `search_products` call for this session.
+ * A Día session with Día off resolves to the Coto catalog and does not call
+ * `callMcp`. The loop passes its MCP client in; the Coto plan never uses it.
+ */
+export async function searchProductsForSession(args: {
+  compareOn: boolean;
+  cotoEnabled: boolean;
+  diaEnabled: boolean;
+  retailer?: string;
+  order?: string;
+  id: string;
+  query: string;
+  postalCode?: string;
+  cache: RenderCache;
+  emit: (event: UiEvent) => void;
+  quiet?: boolean;
+  cotoLineIds?: readonly string[];
+  searcher?: CotoSearcher;
+  callMcp: (use: { id: string; name: string; input: unknown }) => Promise<unknown>;
+}): Promise<{ content: string; isError: boolean }> {
+  const mode = searchMode({
+    compareOn: args.compareOn,
+    cotoEnabled: args.cotoEnabled,
+    diaEnabled: args.diaEnabled,
+    retailer: args.retailer,
+    order: args.order,
+  });
+  const plan = productSearchPlan({ tool: 'search_products', mode, diaEnabled: args.diaEnabled });
+  if (plan === 'none') return { content: 'Search is off.', isError: true };
+  if (plan === 'coto') {
+    const note = await searchCotoCatalog({
+      id: args.id,
+      query: args.query,
+      postalCode: args.postalCode,
+      cache: args.cache,
+      emit: args.emit,
+      quiet: args.quiet,
+      cotoLineIds: args.cotoLineIds,
+      ...(args.searcher ? { searcher: args.searcher } : {}),
+    });
+    return { content: note, isError: false };
+  }
+  await args.callMcp({ id: args.id, name: 'search_products', input: { query: args.query } });
+  return { content: '', isError: false };
+}
+
 export function productSearchPlan(input: {
   tool: string;
   mode: SearchMode;

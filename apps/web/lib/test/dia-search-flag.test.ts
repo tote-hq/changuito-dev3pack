@@ -13,7 +13,7 @@ import {
   dualCheckoutStamp,
   dualSearchOn,
   productSearchPlan,
-  searchCotoCatalog,
+  searchProductsForSession,
   searchMode,
 } from '../agent/search-compare.ts';
 import {
@@ -23,7 +23,7 @@ import {
   diaCartClosedMessage,
   stateBanner,
 } from '../agent/prompt.ts';
-import { diaChainRefused } from '../cart-add.ts';
+import { diaChainRefused, runCotoAddSteer } from '../cart-add.ts';
 import type { UiEvent } from '../protocol.ts';
 
 const retailerSearchCli = new URL('../../../../scripts/retailer-search-config.mjs', import.meta.url).href;
@@ -79,7 +79,11 @@ describe('Día off in the loop', () => {
     let mcp = 0;
     const events: UiEvent[] = [];
     const cache = emptyCache();
-    const note = await searchCotoCatalog({
+    const searched = await searchProductsForSession({
+      compareOn: true,
+      cotoEnabled: true,
+      diaEnabled: false,
+      retailer: 'dia',
       id: 'dia-off',
       query: 'leche',
       cache,
@@ -89,8 +93,15 @@ describe('Día off in the loop', () => {
           return [cotoHit()];
         },
       },
+      callMcp: async (use) => {
+        mcp += 1;
+        assert.equal(use.name, 'search_products');
+        return { products: [] };
+      },
     });
     assert.equal(mcp, 0);
+    assert.equal(searched.isError, false);
+    const note = searched.content;
     assert.match(note, /c1/);
     const finished = events[1];
     if (finished?.t !== 'search_compare' || finished.status === 'pending') {
@@ -101,20 +112,13 @@ describe('Día off in the loop', () => {
     assert.equal(finished.coto[0]?.id, 'c1');
 
     const loop = read('lib/agent/loop.ts');
-    const at = loop.indexOf("plan === 'coto'");
-    const next = loop.indexOf('} else {', at);
-    const branch = loop.slice(at, next);
-    assert.match(branch, /searchCotoCatalog\(/);
-    assert.equal(branch.includes('callMcpTool'), false);
-    assert.equal(branch.includes("name: 'search_products'"), false);
+    const at = loop.indexOf("plan === 'none' || plan === 'coto'");
+    const call = loop.indexOf('searchProductsForSession(', at);
+    assert.ok(at !== -1 && call > at);
     assert.match(loop, /soloDia = demoOn && !retailers\.enabled\.coto/);
-    assert.match(loop, /diaEnabled: diaOn/);
-    const catalog = read('lib/agent/search-compare.ts');
-    const fn = catalog.slice(catalog.indexOf('export async function searchCotoCatalog'));
-    assert.equal(fn.slice(0, fn.indexOf('export function productSearchPlan')).includes('callMcpTool'), false);
   });
 
-  it('keeps an existing Día cart and adds no Día line', () => {
+  it('keeps an existing Día cart and adds no Día line', async () => {
     const cart: Cart = {
       retailer: 'dia',
       cartId: 'dia-1',
@@ -149,7 +153,27 @@ describe('Día off in the loop', () => {
     assert.equal(reply, DIA_LINES_CLOSED);
     assert.match(reply ?? '', /Día is not taking new lines/);
     assert.equal(cache.cart.lines.length, 1);
-    assert.equal(addGoesToCoto(false, cache.cart), false);
+    assert.equal(addGoesToCoto(false, cache.cart), true);
+    const calls: Array<{ name: string; input: Record<string, unknown> }> = [];
+    const steer = await runCotoAddSteer({
+      diaOn: false,
+      order: 'dia',
+      cart: cache.cart,
+      call: async (name, input) => {
+        calls.push({ name, input });
+        if (name === 'choose_retailer' && input.replace_cart !== true) return { isError: true };
+        return { isError: false };
+      },
+    });
+    assert.equal(steer.proceed, true);
+    assert.equal(steer.notice, DIA_LINES_CLOSED);
+    assert.deepEqual(
+      calls.map((row) => row.input),
+      [{ retailer: 'coto' }, { retailer: 'coto', replace_cart: true }],
+    );
+    assert.equal(cache.cart.lines.length, 1);
+    assert.equal(cache.cart.lines[0]?.skuId, 'd1');
+    assert.match(read('lib/agent/loop.ts'), /appendCompareNote\(result\.content, closedDia\)/);
     const description = addToCartDescription('Add one or more SKUs to the cart.', false);
     const banner = stateBanner({
       retailer: 'dia',
