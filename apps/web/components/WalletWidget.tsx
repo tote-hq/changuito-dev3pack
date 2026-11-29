@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { track, trackLoginStart } from '../lib/analytics';
 import { CHUNK_UNITS } from '../lib/faucet-policy.ts';
 import { usdcAmount } from '../lib/faucet-copy.ts';
-import { modeCopyFor, previewMasthead } from '../lib/mode-copy.ts';
+import { balanceCopy, modeCopyFor, previewMasthead } from '../lib/mode-copy.ts';
+import { widgetChrome } from '../lib/solana-session.ts';
 import {
   networkForChooser,
   writeLoginNetworkPref,
@@ -35,7 +36,9 @@ import { ReceiveModal } from './ReceiveModal';
 
 /**
  * The wallet's half of the top bar, read right to left: the profile avatar,
- * the Pollar / Freighter wallet's testnet USDC balance, and Cargar USDC.
+ * the balance, and Cargar USDC. A Stellar session loads testnet USDC through
+ * the friendbot faucet. A Solana-only session links to Circle's faucet and
+ * reads `/api/solana-balance`. That pubkey never goes to the Stellar faucet.
  * Everything else that used to sit in the card here — the address, the mode,
  * Mis compras and the way out — lives in the profile's General tab
  * (ProfileModal.tsx).
@@ -53,6 +56,18 @@ export function WalletWidget() {
   const masthead = previewMasthead(lang);
   const address = wallet.address;
   const { data, loading, error, refresh } = useBalances(address);
+  const [preview, setPreview] = useState<PreviewKind | null>(null);
+  const chrome = widgetChrome({
+    address,
+    solanaAddress: wallet.solanaAddress ?? null,
+    preview: Boolean(preview),
+  });
+  const solanaUsdc = useSolanaHeaderBalance(
+    chrome.kind === 'solana' ? chrome.balanceUrl : null,
+    balanceCopy(lang).unavailable,
+  );
+  const profileAddress = chrome.kind === 'solana' ? chrome.address : address;
+  const balanceError = chrome.kind === 'solana' ? solanaUsdc.error : error;
 
   const [funding, setFunding] = useState(false);
   const [phoneBusy, setPhoneBusy] = useState(false);
@@ -62,7 +77,6 @@ export function WalletWidget() {
   const [signedOut, setSignedOut] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [pendingLogin, setPendingLogin] = useState<PreviewKind | null>(null);
-  const [preview, setPreview] = useState<PreviewKind | null>(null);
   const [receiving, setReceiving] = useState(false);
   const [showingProfile, setShowingProfile] = useState(false);
   const profileButton = useRef<HTMLButtonElement>(null);
@@ -89,9 +103,10 @@ export function WalletWidget() {
     wasAuthed.current = wallet.authenticated;
   }, [wallet.authenticated]);
 
-  // After login, mint the httpOnly `chg_user` cookie from the Pollar SEP-53
-  // signer, so /api/chat skips the guest limit and the checkout routes know
-  // who is paying. Shared with the chat — see lib/session-login.ts.
+  // After a Stellar login, mint the httpOnly `chg_user` cookie from the Pollar
+  // SEP-53 signer, so /api/chat skips the guest limit and the checkout routes
+  // know who is paying. Shared with the chat — see lib/session-login.ts.
+  // A Solana pubkey is not passed here. That cookie is a later slice.
   useEffect(() => {
     if (!address) return;
     track('payment_view', { state: 'ready' });
@@ -198,7 +213,7 @@ export function WalletWidget() {
     });
   }
 
-  if (!address && !preview) {
+  if (chrome.kind === 'sign-in') {
     const android = wallet.androidChoices && wallet.enabled;
     return (
       <div
@@ -309,7 +324,17 @@ export function WalletWidget() {
           {phoneBusy ? copy.nativeBusy : copy.linkCta}
         </button>
       ) : null}
-      {address ? (
+      {chrome.kind === 'solana' ? (
+        <a
+          className="btn topbar-btn"
+          data-testid="wallet-fund"
+          href={chrome.faucetHref}
+          target={chrome.faucetTarget}
+          rel={chrome.faucetRel}
+        >
+          {copy.fundCta}
+        </a>
+      ) : address ? (
       <button
         ref={fundButton}
         type="button"
@@ -326,7 +351,13 @@ export function WalletWidget() {
       </button>
       ) : null}
 
-      {address ? (
+      {chrome.kind === 'solana' ? (
+      <span className="topbar-balance" data-testid="wallet-balance">
+        <strong>{solanaUsdc.text}</strong>
+        <span className="topbar-unit">{mode.balanceUnit}</span>
+        {solanaUsdc.loading ? <span className="sr-only">{copy.refreshing}</span> : null}
+      </span>
+      ) : address ? (
       <span className="topbar-balance" data-testid="wallet-balance">
         <strong>{data ? data.usdcDisplay : '-'}</strong>
         <span className="topbar-unit">{mode.balanceUnit}</span>
@@ -334,7 +365,7 @@ export function WalletWidget() {
       </span>
       ) : null}
 
-      {address ? (
+      {profileAddress ? (
       <button
         ref={profileButton}
         type="button"
@@ -344,20 +375,21 @@ export function WalletWidget() {
         aria-haspopup="dialog"
         onClick={() => setShowingProfile(true)}
       >
-        {initials(wallet.email, address)}
+        {initials(wallet.email, profileAddress)}
       </button>
       ) : null}
 
-      {error || note ? (
-        <p className={error || noteError ? 'topbar-toast is-error' : 'topbar-toast'} role={error || noteError ? 'alert' : 'status'}>
-          {error ?? note}
+      {balanceError || note ? (
+        <p className={balanceError || noteError ? 'topbar-toast is-error' : 'topbar-toast'} role={balanceError || noteError ? 'alert' : 'status'}>
+          {balanceError ?? note}
         </p>
       ) : null}
 
-      {showingProfile && address ? (
+      {showingProfile && profileAddress ? (
         <ProfileModal
-          address={address}
+          address={profileAddress}
           email={wallet.email ?? null}
+          showReceive={chrome.kind !== 'solana'}
           onLogout={signOut}
           onSaved={() => {
             setShowingProfile(false);
@@ -365,6 +397,7 @@ export function WalletWidget() {
             requestAnimationFrame(() => profileButton.current?.focus());
           }}
           onReceive={() => {
+            if (chrome.kind === 'solana') return;
             setShowingProfile(false);
             setReceiving(true);
           }}
@@ -375,7 +408,7 @@ export function WalletWidget() {
         />
       ) : null}
 
-      {receiving && address ? (
+      {receiving && address && chrome.kind !== 'solana' ? (
         <ReceiveModal
           address={address}
           trustline="not-needed"
@@ -389,7 +422,7 @@ export function WalletWidget() {
         />
       ) : null}
 
-      {confirming && address ? (
+      {confirming && address && chrome.kind !== 'solana' ? (
         <FaucetConfirm
           balanceUnits={data ? BigInt(data.usdc) : null}
           onClose={() => {
@@ -404,6 +437,63 @@ export function WalletWidget() {
       ) : null}
     </div>
   );
+}
+
+/** Circle devnet USDC for a Solana session. A missing read stays a dash. */
+function useSolanaHeaderBalance(url: string | null, unavailable: string): {
+  text: string;
+  loading: boolean;
+  error: string | null;
+} {
+  const [text, setText] = useState('-');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!url) {
+      setText('-');
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const read = (quiet: boolean) => {
+      if (!quiet) setLoading(true);
+      void fetch(url)
+        .then(async (res) => {
+          const json = (await res.json().catch(() => null)) as { usdc?: unknown } | null;
+          if (cancelled) return;
+          if (!res.ok || !json || typeof json.usdc !== 'number' || !Number.isFinite(json.usdc)) {
+            setText('-');
+            setError(null);
+            return;
+          }
+          setText(json.usdc.toFixed(2));
+          setError(null);
+        })
+        .catch(() => {
+          if (!cancelled) setError(unavailable);
+        })
+        .finally(() => {
+          if (!cancelled && !quiet) setLoading(false);
+        });
+    };
+    read(false);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') read(true);
+    }, 10_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') read(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [url, unavailable]);
+
+  return { text, loading, error };
 }
 
 function HeaderLogoutIcon() {

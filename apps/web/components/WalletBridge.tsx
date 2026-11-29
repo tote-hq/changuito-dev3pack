@@ -1,10 +1,10 @@
 'use client';
 
 import { usePollar } from '@pollar/react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { openThroughChannels } from '../lib/channels-open.ts';
-import { solanaAddressFrom } from '../lib/funding-link.ts';
+import { sameChainWallets, sessionAddresses, type ChainWallet } from '../lib/solana-session.ts';
 import { canSignSolanaFrom, signSolanaTransactionWith, type SolanaSignClient } from '../lib/wallet-signers.ts';
 import { useWalletSigner } from '../lib/use-wallet-signer.ts';
 import { useWalletSigners } from '../lib/use-wallet-signers.ts';
@@ -21,7 +21,38 @@ export function WalletBridge({ children }: { children: React.ReactNode }) {
   const sign = useWalletSigner();
   const { signAuthEntry, walletKind } = useWalletSigners();
   const { network } = useNetwork();
-  const address = isAuthenticated ? (wallet?.address ?? null) : null;
+  // Pollar's `isAuthenticated` is the Stellar slot. After SIWS that slot is
+  // empty and the pubkey lives on `getWallets()`. Read it on mount (a restored
+  // session) and again whenever auth changes, because the context memo does
+  // not refresh while the Stellar address stays null.
+  const [listed, setListed] = useState<ChainWallet[]>(() => {
+    try {
+      return getClient().getWallets();
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    const client = getClient();
+    const read = () => {
+      try {
+        const next = client.getWallets();
+        setListed((prev) => (sameChainWallets(prev, next) ? prev : next));
+      } catch {
+        setListed([]);
+      }
+    };
+    read();
+    return client.onAuthStateChange(() => {
+      read();
+    });
+  }, [getClient]);
+  const session = sessionAddresses({
+    walletAddress: isAuthenticated ? (wallet?.address ?? null) : null,
+    wallets: listed,
+  });
+  const address = session.address;
+  const solanaAddress = session.solanaAddress;
 
   const openEscrow = useCallback(async (order: {
     orderId: string;
@@ -64,12 +95,12 @@ export function WalletBridge({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<WalletState>(() => ({
     enabled: true,
-    ready: configStatus === 'ready' || configStatus === 'error' || isAuthenticated,
-    authenticated: Boolean(address),
+    ready: configStatus === 'ready' || configStatus === 'error' || isAuthenticated || Boolean(solanaAddress),
+    authenticated: Boolean(address || solanaAddress),
     androidChoices: false,
     kind: 'off',
     address,
-    solanaAddress: isAuthenticated ? solanaAddressFrom(wallet) : null,
+    solanaAddress,
     email: null,
     login: () => { openLoginModal(); },
     loginMobile: async () => {},
@@ -79,7 +110,7 @@ export function WalletBridge({ children }: { children: React.ReactNode }) {
     openEscrow,
     canSignSolana,
     signSolanaTransaction,
-  }), [address, canSignSolana, configStatus, isAuthenticated, logout, openEscrow, openLoginModal, sign, signSolanaTransaction, wallet]);
+  }), [address, canSignSolana, configStatus, isAuthenticated, logout, openEscrow, openLoginModal, sign, signSolanaTransaction, solanaAddress]);
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
