@@ -1,5 +1,7 @@
 # Stellar technologies
 
+This document describes the Stellar path. That path is still in the repository and is off in the demo configuration (`solana_enabled` true, `stellar_enabled` false). The path a judge should follow is [judges.md](judges.md).
+
 What runs on Stellar, and what each piece is doing. Everything on this list is
 load-bearing — there is no component here whose removal would leave the app
 functioning — with the single, explicitly marked exception of the escrow.
