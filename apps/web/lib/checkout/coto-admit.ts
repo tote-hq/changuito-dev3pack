@@ -8,7 +8,7 @@
  * allowlist. `COTO_REAL_ENABLED === "1"` is still required.
  */
 
-import { cotoPayAllWallets } from '../config.ts';
+import { cotoPayAllWallets, demoCheckout } from '../config.ts';
 import { db, hasDatabase } from '../db.ts';
 import { DEFAULT_NETWORK } from '../deployments.ts';
 import { admitCotoReal } from './coto-real.ts';
@@ -41,6 +41,7 @@ export async function cotoSandboxEnabled(address: string, env: NodeJS.ProcessEnv
 }
 
 export async function admitCotoRequest(address: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  if (await demoCheckout()) return address.trim().length > 0;
   const enabled = env.COTO_REAL_ENABLED === '1';
   if (!enabled) return admitCotoReal({ enabled: false, sandboxEnabled: false });
   const allWallets = payAll ? await payAll() : await cotoPayAllWallets();

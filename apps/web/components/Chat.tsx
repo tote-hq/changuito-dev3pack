@@ -245,6 +245,7 @@ function ChatCore({
   const [locking, setLocking] = useState(false);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const lockingRef = useRef(false);
+  const cotoDemoRef = useRef(false);
 
   const [draft, setDraft] = useState('');
   const [switchAsk, setSwitchAsk] = useState<{ from: Chain; to: Chain } | null>(null);
@@ -480,16 +481,21 @@ function ChatCore({
     if (!setCotoAdmission) return;
     setCotoAdmission('pending');
     let gone = false;
-    fetch('/api/checkout/coto-real')
+    const req =
+      address && sign
+        ? fetchAs({ address, sign }, '/api/checkout/coto-real')
+        : fetch('/api/checkout/coto-real');
+    req
       .then(async (res) => {
         if (!res.ok) {
           if (!gone) setCotoAdmission('failed');
           return;
         }
-        const body = (await res.json()) as { allowed?: boolean; reason?: string };
+        const body = (await res.json()) as { allowed?: boolean; reason?: string; demo?: boolean };
         if (!gone) {
           // The Coto gate has no sign-in phrase. Keep today's not-admitted line.
           if (body.reason === 'no_session') console.info('coto-real reason=no_session');
+          cotoDemoRef.current = body.demo === true;
           setCotoAdmission(body.allowed === true ? 'allowed' : 'denied');
         }
       })
@@ -499,7 +505,7 @@ function ChatCore({
     return () => {
       gone = true;
     };
-  }, [address, setCotoAdmission]);
+  }, [address, setCotoAdmission, sign]);
   useEffect(() => {
     if (payRequest === seenPay.current) return;
     seenPay.current = payRequest;
@@ -515,6 +521,10 @@ function ChatCore({
       });
       if (gate !== 'pay') return;
       const basket = shop.cart;
+      if (cotoDemoRef.current) {
+        openCoto(basket);
+        return;
+      }
       void lockCustody().then((ok) => {
         if (ok) openCoto(basket);
       });
@@ -980,6 +990,10 @@ function ChatCore({
                     b.cart.retailer === 'coto'
                       ? gate === 'pay'
                         ? () => {
+                            if (cotoDemoRef.current) {
+                              openCoto(liveBasket);
+                              return;
+                            }
                             void lockCustody().then((ok) => {
                               if (ok) openCoto(liveBasket);
                             });
@@ -1391,7 +1405,7 @@ function ChatCore({
           resumeOnly={cotoModal.resumeOnly}
           postalCode={state.snapshot?.location?.postalCode}
           city={state.snapshot?.city}
-          onLock={() => lockCustody()}
+          onLock={cotoDemoRef.current ? async () => true : () => lockCustody()}
           onClose={() => setCotoModal(null)}
         />
       ) : null}

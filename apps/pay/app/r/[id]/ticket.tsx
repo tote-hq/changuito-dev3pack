@@ -11,6 +11,7 @@ import { usdcFromRpc, usdcRose } from '../../../lib/usdc-rpc.ts';
 const RPC = 'https://api.devnet.solana.com';
 const MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
 const RETRY = 'No se confirmó el pago. Intentá de nuevo.';
+const LIVE_SIGN = 'Sign in to your wallet to confirm the payment';
 
 export function Ticket({
   id,
@@ -19,6 +20,7 @@ export function Ticket({
   quotedUsdc,
   wallet,
   status,
+  demo,
 }: {
   id: string;
   concept: string;
@@ -26,19 +28,20 @@ export function Ticket({
   quotedUsdc: number;
   wallet: string;
   status: string;
+  demo: boolean;
 }) {
-  const { isAuthenticated, openLoginModal, getClient, wallets } = usePollar();
+  const { isAuthenticated, getClient, wallets } = usePollar();
   const client = getClient() as SolanaSignClient;
   const payer = solanaAddress(wallets);
   const canSign = canSignSolanaFrom(client);
   const ready = (isAuthenticated || Boolean(payer)) && canSign && Boolean(payer);
   const [done, setDone] = useState(status === 'paid');
   const [line, setLine] = useState<string | null>(status === 'transfer_signed' ? statusCopy('transfer_signed') : null);
-  const [busy, setBusy] = useState(status === 'transfer_signed');
+  const [busy, setBusy] = useState(status === 'transfer_signed' && !demo);
   const modules = fakeQrModules(id);
 
   useEffect(() => {
-    if (status !== 'transfer_signed' || done || !ready || !payer) return;
+    if (demo || status !== 'transfer_signed' || done || !ready || !payer) return;
     const payerAddress = payer;
     const signal = { cancelled: false };
     void run(signal);
@@ -70,10 +73,38 @@ export function Ticket({
         setLine(RETRY);
       }
     }
-  }, [client, done, id, payer, quotedUsdc, ready, status, wallet]);
+  }, [client, demo, done, id, payer, quotedUsdc, ready, status, wallet]);
 
   async function onPaid() {
-    if (busy || done || !ready || !payer) return;
+    if (busy || done) return;
+    if (demo) {
+      setBusy(true);
+      setLine(null);
+      try {
+        const res = await fetch('/api/demo-paid', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id }),
+        }).catch(() => null);
+        const payload = res ? await res.json().catch(() => null) : null;
+        const paid =
+          Boolean(res?.ok) &&
+          payload &&
+          typeof payload === 'object' &&
+          (payload as { status?: unknown }).status === 'paid';
+        setBusy(false);
+        if (paid) setDone(true);
+        else setLine(RETRY);
+      } catch {
+        setBusy(false);
+        setLine(RETRY);
+      }
+      return;
+    }
+    if (!ready || !payer) {
+      setLine(LIVE_SIGN);
+      return;
+    }
     setBusy(true);
     setLine(statusCopy('transfer_signed'));
     try {
@@ -143,13 +174,8 @@ export function Ticket({
       <p className="ticket-wallet">{wallet}</p>
       {done ? <p data-testid="ticket-done">{statusCopy('paid')}</p> : null}
       {!done && line ? <p data-testid="ticket-line">{line}</p> : null}
-      {!done && !ready ? (
-        <button type="button" className="pay-link" data-testid="connect-wallet" onClick={() => openLoginModal()}>
-          Conectá tu wallet
-        </button>
-      ) : null}
       {!done ? (
-        <button type="button" className="pay-link" data-testid="ya-pague" disabled={busy || !ready} onClick={() => void onPaid()}>
+        <button type="button" className="pay-link" data-testid="ya-pague" disabled={busy} onClick={() => void onPaid()}>
           Ya Pague en el QR
         </button>
       ) : null}
