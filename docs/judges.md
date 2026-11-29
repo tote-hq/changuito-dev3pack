@@ -1,13 +1,8 @@
-# Reviewing changuito
+# Reviewing Changuito
 
-A path through the repo for someone with fifteen minutes, and the evidence for
-every claim the submission makes. Nothing here asks you to take our word for
-something — each row points at a file, a command, or a ledger entry.
+A 15 minute path through the **Dev3pack Solana** delivery (27-29 November 2026), with a file, a live URL, or a command behind each claim.
 
-If you read one other thing, make it the
-[**honesty section in the README**](../README.md#where-this-is-honest-about-itself).
-It is at the top of that file on purpose: what is operator-run rather than
-automated is stated by us, before you find it.
+Start here, then use the root [README](../README.md) for setup, scope, and what was built this weekend. Open live links in a browser.
 
 ---
 
@@ -15,146 +10,82 @@ automated is stated by us, before you find it.
 
 | | |
 |---|---|
-| **Live app** | [app.changuito.me](https://app.changuito.me) — signed out is testnet and costs the visitor nothing |
+| **Live app** | [sol.changuito.me](https://sol.changuito.me) |
+| **Game** | [sol.changuito.me/game](https://sol.changuito.me/game) |
+| **Pay link** | [pay.changuito.me](https://pay.changuito.me) |
+| **Byte Arena manifest** | [sol.changuito.me/BYTE_GAME.md](https://sol.changuito.me/BYTE_GAME.md) |
 | **Marketing site** | [www.changuito.me](https://www.changuito.me) |
-| **Repository** | [github.com/tote-hq/stellar](https://github.com/tote-hq/stellar) — MIT. The Solana port lives in [tote-hq/solana](https://github.com/tote-hq/solana); only Stellar work lands here, and PRs labeled `shared` are mirrored between the two |
-| **Built by** | [SimonethG](https://www.linkedin.com/in/simonethg/) and [Fabio](https://www.linkedin.com/in/fabio-laura-yavi/), in Argentina |
-| **Networks** | Stellar **testnet** (preview, and the deployed contracts) and **mainnet** (production, real USDC) |
-| **What is on-chain** | a classic USDC payment with a memo, confirmed by reading Horizon. No contract sits on the money rail, and the deployment holds no signing key on mainnet |
-| **Contracts** | escrow [`CA4BDF4U…N72S`](https://stellar.expert/explorer/testnet/contract/CA4BDF4U65OHCO6AB4KRJWBRZ4BJBZURDFNFKJDEZAKQRCUNJZFLN72S) *(testnet, mintable `mock_usdc`, mounted on the login-network checkout; the previous deploy `CCA3ES6ANWAAJXB436XTSPGFRGX5GDZLHC7UOF25K4B5OFDJML4JG7EX` is retired)* · mintable USDC [`CAOPLEE4…BNN3E`](https://stellar.expert/explorer/testnet/contract/CAOPLEE4NVOVEBYRO7NHG5K4FEML5O5C5AATYBK4FCDLYRAJFZWBNN3E) |
-| **SEPs used** | SEP-53 (signed messages, for identity), SEP-41 (the token interface), SEP-7 (the receive URI) |
-| **Wallet** | Pollar (`@pollar/react` 0.11.3) — email or Google login, so a shopper needs no prior wallet |
-| **Tests** | `npm test` → 603 · `npm run contracts:test` → 34. Neither needs an API key |
-| **Pitch video** | sources in [`creatives/`](../creatives) (Remotion, three cuts: ES, EN, promo). There is no hosted link in this repo — `npm run render` in any of those folders produces the mp4 |
+| **Repository** | [github.com/tote-hq/changuito-dev3pack](https://github.com/tote-hq/changuito-dev3pack) (public, MIT) |
+| **Program ID (devnet)** | `<pending>` (runtime env `SOLANA_ESCROW_ID`; not hardcoded) |
+| **USDC mint (Circle devnet)** | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` |
+| **Demo video** | `<pending public URL>` |
+| **Built by** | [Simoneth Gomez](https://www.linkedin.com/in/simonethg/) and [Fabio Laura Yavi](https://www.linkedin.com/in/fabio-laura-yavi/) |
+| **Network** | Solana devnet |
+| **On-chain program** | Rust custody program in [`programs/custody`](../programs/custody): `lock`, `settle`, `refund` |
+
+---
 
 ## 1. The one-paragraph version
 
-An Argentine supermarket takes pesos through a card form. Somebody holding
-dollars on Stellar cannot pay with them, and the gap is not a swap — it is the
-last mile: the store wants a card, at a peso amount nobody knows until a
-delivery slot is picked, from a person whose profile the store already holds.
+Changuito is an AI agent that shops Argentine supermarkets. You ask in plain language (or send a voice note or a photo of a list). It searches a live catalogue over MCP, compares prices, and builds a real cart. A shopper can pay, or send a funding link so someone else pays at [pay.changuito.me](https://pay.changuito.me). The USDC is then held in a Solana devnet program-owned vault until it is settled to the treasury or refunded to the buyer.
 
-changuito is a chat agent that shops the store over
-[MCP](https://modelcontextprotocol.io), opens the store's *own* checkout inside
-the app, reads the exact payable total from the store's cart server-side, takes
-that amount in USDC on Stellar, and hands back a card number for the store's
-payment form. The store changes nothing. changuito custodies nothing but a
-deposit account.
+---
 
 ## 2. Fifteen minutes, in order
 
 | Minutes | Do this | What it shows |
 |---|---|---|
-| 0–3 | Open [app.changuito.me](https://app.changuito.me) signed out and ask for a basket in Spanish — *"armá un desayuno por menos de $10.000"* | The agent is driving a real store. Prices and stock are Día's, live. This is **preview**: testnet, and we pay |
-| 3–6 | Press *Pagar* and watch the three-step rail: **entrá a tu cuenta → elegí el envío → pagá el importe** | The store's real checkout, in an iframe. No amount is quoted until the store has one |
-| 6–9 | Read [`apps/web/lib/order-check.ts`](../apps/web/lib/order-check.ts) and [`apps/web/lib/test/order-check.test.ts`](../apps/web/lib/test/order-check.test.ts) | How the app reads a cart it cannot see, cookie-free — and the test that pins that no profile data crosses back out |
-| 9–12 | Read [`apps/web/lib/ledger/`](../apps/web/lib/ledger/) and [`apps/web/lib/pay/`](../apps/web/lib/pay/) | The money half. Quote and card go through a ledger port; Horizon is today's adapter; the matcher is pure and tested separately from the fetch |
-| 12–15 | Run the commands in [§5](#5-verify-it-yourself) | The contract config, the ledger entries, and the test suites |
-
-## 3. Claim → evidence
-
-| The claim | Where to check it |
-|---|---|
-| It is a real MCP server, spoken over the real protocol | [`apps/web/lib/mcp/boot.ts`](../apps/web/lib/mcp/boot.ts) — `InMemoryTransport.createLinkedPair()`, so `initialize` / `tools/list` / `tools/call` actually happen. Importing the functions would have been shorter |
-| The supermarket integration is not a mock | [`packages/mcp/`](../packages/mcp) — four Argentine VTEX chains, 304 tests, written before this app existed |
-| The model cannot put a wrong price on screen | [`apps/web/lib/agent/render-tools.ts`](../apps/web/lib/agent/render-tools.ts) — render tools take **identifiers only**. A hallucinated price has no argument to travel in |
-| The shopper is charged the store's exact total, envío included | [`apps/web/lib/pay/deposit-rail.ts`](../apps/web/lib/pay/deposit-rail.ts) — ignores the client's figure whenever it can read the store's. Commit `16ee1a8` is the fix and says why |
-| Confirmation is trustless | [`apps/web/lib/ledger/`](../apps/web/lib/ledger/) — public ledger read via the port (Horizon today). No webhook, no secret, no reconciliation. You can check any deposit yourself |
-| Identity is proven, not claimed | [`apps/web/lib/wallet-proof-verify.ts`](../apps/web/lib/wallet-proof-verify.ts) (SEP-53) and the four gates that use it: `deposit-gate`, `network-access`, `faucet-auth`, `settle-gate` |
-| A deposit can buy exactly one card | [`apps/web/lib/card.ts`](../apps/web/lib/card.ts) — the claim is a conditional `UPDATE … where card_id is null`, not a read-then-write, because two tabs pressing the button together is the ordinary case |
-| Card numbers are never written down | The app does not issue a card. `packages/mcp/src/secure/redact.ts` masks PAN-shaped runs, and the checkout server stops before typing a payment form. |
-| Mainnet is closed by default | [`apps/web/lib/network-access.ts`](../apps/web/lib/network-access.ts) — in production an empty allowlist means nobody. The Worker sets `NODE_ENV=production`, so that is the live app |
-| The contracts do what the README says | [§5](#5-verify-it-yourself) — ask the deployed wasm, not the source |
-
-## 4. What is real, and what is not
-
-Stated plainly, because a judge finding this out unaided is worse than a judge
-being told.
-
-| | Status |
-|---|---|
-| The supermarket catalogue, cart and checkout | **Real.** Día's own API and Día's own checkout page |
-| The exact payable total, envío included | **Real.** Read server-side from VTEX's public `orderForm` |
-| The USDC payment and its confirmation | **Real.** A classic Stellar payment, matched by memo, confirmed from Horizon |
-| Identity and the gates on real money | **Real.** SEP-53 signatures, allowlisted in production |
-| The escrow contract | **Deployed on testnet over the mintable `mock_usdc` and mounted on the login-network checkout** (`PaymentModal` calls `open`). Other networks keep the memo deposit in [`lib/deposit.ts`](../apps/web/lib/deposit.ts) |
-| **Paying Día** | The app does not issue a card. An admitted manual checkout (allowlist `shared_card_member`) lets the shopper pay Día with their own card. Everyone else gets a demo that stops at the payment form. |
-| Refunds | **By hand.** No automated outbound payment and no Stellar secret in the production deployment |
-| The receipt's per-order link | **Inferred by one character.** `orderRef` is `${orderGroup}-01`; degrades to the order list, never a 404 |
-
-## 5. Verify it yourself
-
-Ask the deployed contract who can settle and where money lands. `--send=no`
-simulates only: it signs nothing, costs nothing, and any funded account works as
-the source.
-
-```bash
-stellar contract invoke --network testnet \
-  --id CA4BDF4U65OHCO6AB4KRJWBRZ4BJBZURDFNFKJDEZAKQRCUNJZFLN72S \
-  --source-account GBXBAOFWG4Y4ZQEDXH73BACYYCE7ODSKXHLXYVRPLJOYFRDCPWHGYGN5 \
-  --send=no -- config
-```
-
-The deployed wasm's own interface, rather than a copy of the source:
-
-```bash
-stellar contract info interface --network testnet \
-  --id CA4BDF4U65OHCO6AB4KRJWBRZ4BJBZURDFNFKJDEZAKQRCUNJZFLN72S
-```
-
-Re-derive the receipt hash stored by the settle linked in the README:
-
-```bash
-printf 'changuito/receipt/v1\nretailer|dia\ncart|live-check-1\nhandoff|https://diaonline.supermercadosdia.com.ar/checkout?orderFormId=live-check-1\nsettled|2026-09-21T07:22:14.394Z\n' | shasum -a 256
-# 881ae41cb172e10778dd6810e5c3e9be5fef54b266cb0686f4da446109f978d0
-```
-
-And the suites, from a clean clone with only `npm install`:
-
-```bash
-npm test                 # 603: mcp 180 · trust 1 · web 422
-npm run contracts:test   #   34: escrow 19 · mock_usdc 15
-npm run build
-```
-
-Neither needs an API key. The web suite runs on `node:test` with
-`--experimental-strip-types`.
-
-## 6. Questions we expect, answered
-
-**Why not settle on-chain with the escrow you already wrote?**
-Because the app cannot prove the basket happened. The store's confirmation page
-is `SAMEORIGIN` and the checkout is cross-origin, so "the basket went through"
-would be the shopper's own word — and an escrow that settles on the buyer's word
-is a custodial box with extra steps. The one unambiguous signal the app *can*
-read is `orderGroup`, server-side, from the public cart document. Wiring that to
-`settle` is the honest next step and it is written up in
-[stellar.md](stellar.md#the-escrow-contract).
-
-**Why a card at all, rather than paying the store in USDC?**
-Día takes cards. That is the whole of it. The card is the adapter between a
-ledger the store has never heard of and the payment form it already has, and it
-is the part a real deployment would replace with an anchor or a direct merchant
-integration — neither of which a hackathon can conjure.
-
-**Why is so much of the reasoning in comments rather than in docs?**
-Because the comments are next to the code that would otherwise be undone. Most
-of them record something that was observed rather than designed: a probe against
-Día's live API on a dated day, a flake that happened one run in sixteen, a fix
-that was reversed. [`CLAUDE.md`](../CLAUDE.md) is the long-form version for the
-agent, and the file headers are the rest.
-
-**Is the AI load-bearing, or decoration?**
-Load-bearing, and the constraint on it is explicit: the model decides *which*
-products to surface and *what* to say, and it is structurally prevented from
-deciding what anything costs. See the render-tools rule above. The first
-question a shopper is asked — their postal code — is answered without a model
-call at all ([`agent/early-ask.ts`](../apps/web/lib/agent/early-ask.ts)),
-because it is the same question every time.
+| 0-3 | Open [sol.changuito.me](https://sol.changuito.me) in a browser. Sign in with Pollar if you want a wallet, or look around the shopper chat. | The live shopper app, not a landing page. English is the default language. |
+| 3-6 | Open [sol.changuito.me/game](https://sol.changuito.me/game). Play a short aisle run, or read the manifest at [`/BYTE_GAME.md`](https://sol.changuito.me/BYTE_GAME.md). | The in-app game shipped this weekend, including Don Changuito as the rival and a house rival when today's aisle has no finished run. |
+| 6-9 | Open [pay.changuito.me](https://pay.changuito.me), then skim [`apps/pay`](../apps/pay) and the shopper funding helpers in [`apps/web/lib/funding-link.ts`](../apps/web/lib/funding-link.ts). | Someone else can pay a cart from a link, without installing the shopper app. |
+| 9-12 | Read [`programs/custody/README.md`](../programs/custody/README.md) and [`programs/custody/src/lib.rs`](../programs/custody/src/lib.rs). | The new Rust program: lock, settle, refund, no hardcoded program id, Circle devnet USDC. |
+| 12-15 | Run the commands in [section 5](#5-verify-it-yourself), and read the "What existed before" section in the [README](../README.md#what-existed-before-and-what-we-built-this-weekend). | Tests you can run yourself, plus a clear split between prior work and this weekend. |
 
 ---
 
-## Reaching us
+## 3. Claim to evidence
 
-Issues and pull requests on the repository. If something in this document does
-not match what you find, that is a bug in the document and worth filing.
+| The claim | Where to check it |
+|---|---|
+| It is a usable app, not a landing | [sol.changuito.me](https://sol.changuito.me) (shopper) and [sol.changuito.me/game](https://sol.changuito.me/game) |
+| The catalogue is a real store, not a mock list | [`packages/mcp/`](../packages/mcp) and the shopper chat against a live Día (and Coto, where wired) catalogue |
+| A relative can pay a cart from somewhere else | [pay.changuito.me](https://pay.changuito.me), [`apps/pay`](../apps/pay), [`apps/web/lib/funding-link.ts`](../apps/web/lib/funding-link.ts) |
+| USDC is held on-chain until settle or refund | [`programs/custody`](../programs/custody); shopper routes under `apps/web/app/api/custody/` and `apps/web/app/api/solana-settle/` |
+| The program id is configured, not baked into the crate | `SOLANA_ESCROW_ID` at runtime; see [`programs/custody/README.md`](../programs/custody/README.md). The published id is still `<pending>` in this doc. |
+| A second settle cannot pay twice | Unit tests in `programs/custody`, described in that crate's README |
+| The shopper gets a wallet without a seed phrase | Pollar sign-in in the shopper app |
+| The game talks to Byte Arena through a public manifest | [`BYTE_GAME.md`](../BYTE_GAME.md) and [sol.changuito.me/BYTE_GAME.md](https://sol.changuito.me/BYTE_GAME.md) |
+| This weekend's work is separated from older code | [README: what existed before](../README.md#what-existed-before-and-what-we-built-this-weekend) |
+
+---
+
+## 4. What is real, and what is not
+
+| | Status |
+|---|---|
+| Supermarket catalogue and cart data | **Real** store data over MCP (Día, and Coto where wired) |
+| Shopper app, pay page, and game | **Live** at the URLs in section 0 |
+| Custody program source and tests | **In this repo.** PR [#20](https://github.com/tote-hq/changuito-dev3pack/pull/20) locks a Coto basket against the deployed devnet program |
+| Program ID (devnet) | **Pending publication** in this README (`<pending>`). The worker reads `SOLANA_ESCROW_ID`. |
+| USDC used in the demo | **Circle devnet USDC** (no cash value) |
+| Pay-link on-ramp | **Sandbox** |
+| Completing a live supermarket card charge in every demo path | **Not claimed** for this weekend's cut |
+| Earlier Anchor escrow `BFa1gZL9kVVo8Mq5gaDRM5RiCG4NDiyHLbpymfXvLz9d` | **Pre-hackathon** Solana work. Not the program this submission is about |
+| Stellar contracts and `deployments.json` still in the tree | **Pre-hackathon** product. Useful history, not the Dev3pack rail |
+
+---
+
+## 5. Verify it yourself
+
+```bash
+git clone https://github.com/tote-hq/changuito-dev3pack
+cd changuito-dev3pack
+npm install
+npm test
+npm run typecheck -w @changuito/web
+cd programs/custody && cargo test
+```
+
+You do not need API keys for those unit tests. To run the shopper UI locally, copy `apps/web/.env.example` to `apps/web/.env.local`, fill in the names listed there, and run `npm run dev` (http://localhost:3124). Do not commit secrets.
+
+When the program id is published, replace `<pending>` in the root README and in section 0 of this file, and add a Solscan devnet link for the program plus one lock or settle transaction a reviewer can open.
