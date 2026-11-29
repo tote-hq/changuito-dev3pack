@@ -97,29 +97,19 @@ Changuito started in September 2026. **Before 27 November 2026** we already had:
 
 ---
 
+## UI mocks
+
+Branded mocks of the shop, sign-in, game, and pay pages, plus a flow of how those views connect, live in [`docs/ui-mocks/`](docs/ui-mocks/). They follow the live designs (the shop mock uses the current sunflower top bar) and do not show personal data or amounts.
+
 ## Architecture
 
-```
-  shopper (sol.changuito.me)
-    - chat agent (voice, photo, or text)
-    - live catalogue over an MCP server for Argentine VTEX stores
-    - optional aisle game (/game), also described in BYTE_GAME.md
-           |
-           v
-  funding
-    - pay with USDC or card in the shopper app
-    - or copy a link; the payer opens pay.changuito.me
-           |
-           v
-  Solana devnet
-    - shopper wallet from Pollar (no seed phrase, no extension)
-    - Circle devnet USDC
-    - Rust custody program: lock -> vault PDA, then settle or refund
-```
+![Changuito on Solana: system architecture](docs/architecture/system.png)
 
-The shopper app and the pay app run as Cloudflare Workers. The game is served from the same shopper origin at `/game`. Game agents can follow the public manifest at [`/BYTE_GAME.md`](https://sol.changuito.me/BYTE_GAME.md).
+The shopper app (`changuito-sol` at [sol.changuito.me](https://sol.changuito.me)) and the pay app (`changuito-pay` at [pay.changuito.me](https://pay.changuito.me)) run as Cloudflare Workers. The game is served from the same shopper origin at `/game`. Game agents can follow the public manifest at [`/BYTE_GAME.md`](https://sol.changuito.me/BYTE_GAME.md).
 
 Pollar is how a shopper gets a Solana wallet and how a payer can use the sandbox on-ramp. The custody program is how the USDC is held on-chain. The agent is how the cart gets built from a real catalogue. Remove the agent or the on-chain hold and this product stops being itself.
+
+The diagram above is also in [`docs/architecture/`](docs/architecture/) as SVG, Mermaid, and a short write-up of every technology verified from this repo (Workers, Postgres or Hyperdrive, Upstash Redis, Pollar, MCP catalogues, LLM providers, Byte Arena, and the Rust custody program on Solana devnet).
 
 ---
 
@@ -181,7 +171,9 @@ apps/landing/          marketing site (www.changuito.me)
 apps/branding/         brand kit (logo, mascot, manuals)
 packages/mcp/          supermarket MCP server for Argentine VTEX chains
 programs/custody/      Solana Rust program: lock / settle / refund
-docs/                  judges path, architecture, and related notes
+docs/                  judges path, UI mocks, architecture diagram, and related notes
+docs/ui-mocks/         branded page mocks and the shopper flow
+docs/architecture/     system diagram (Mermaid, SVG, and PNG)
 BYTE_GAME.md           Byte Arena manifest (also served at /BYTE_GAME.md)
 ```
 
@@ -192,7 +184,9 @@ Some older Stellar contracts, bindings, and deploy docs still live in this tree 
 | | |
 |---|---|
 | **[docs/judges.md](docs/judges.md)** | reviewing this in 15 minutes: what to open, and what to check |
-| [docs/architecture.md](docs/architecture.md) | system notes (some still describe the earlier Stellar rail) |
+| [docs/ui-mocks/](docs/ui-mocks/) | branded mocks of the shop, sign-in, game, and pay pages, plus the shopper flow |
+| [docs/architecture/](docs/architecture/) | system diagram of the technologies this repo actually uses (Mermaid, SVG, and PNG) |
+| [docs/architecture.md](docs/architecture.md) | earlier system notes (some still describe the Stellar rail) |
 | [docs/tech-stack.md](docs/tech-stack.md) | dependencies and environment variable names |
 | [programs/custody/README.md](programs/custody/README.md) | custody program accounts and instructions |
 | [DEPLOY.md](DEPLOY.md) | deploy notes (Cloudflare Workers and legacy contract steps) |
