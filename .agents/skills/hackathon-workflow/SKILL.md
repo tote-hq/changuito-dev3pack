@@ -1,6 +1,6 @@
 ---
 name: hackathon-workflow
-description: Hackathon shipping defaults for this repo. Use when starting a feature, opening a PR, writing comments or docs, recording a demo, choosing a chain, creating wallets or ramps, or deploying. Covers Solana devnet, the Pollar SDK, feature-branch pull requests to main, Cloudflare Workers plus Supabase, and English for every public artifact (text, voice, audio, video). The main chat follows the delegate skill. A new requirement uses the create-issue skill. Implementing an issue uses the implementation skill (Grok builds, Claude reviews until ACCEPT).
+description: Hackathon shipping defaults for this repo. Use when starting a feature, opening a PR, writing comments or docs, recording a demo, choosing a chain, creating wallets or ramps, or deploying. Covers Solana devnet, the Pollar SDK, feature-branch pull requests to main, Cloudflare Workers plus Supabase, and English for every public artifact (text, voice, audio, video). The main chat follows the delegate skill. A new requirement uses the create-issue skill. Implementing an issue uses the implementation skill (Grok builds, Claude reviews until ACCEPT). Fast lane, when the user asks for it, uses the fast-lane skill instead of that review.
 ---
 
 # Hackathon workflow
@@ -28,7 +28,7 @@ Follow the `create-issue` skill. Claude CLI asks until it has no questions left.
 
 ## Implementing an issue
 
-Follow the `implementation` skill. Two agents: Grok builds, Claude reviews against the issue and the TDD, and they continue until Claude's first line is `ACCEPT`. This skill still owns the branch, the language, and the deploy defaults.
+Follow the `implementation` skill. Two agents: Grok builds, Claude reviews against the issue and the TDD, and they continue until Claude's first line is `ACCEPT`. If the user asks for fast lane, follow the `fast-lane` skill instead. This skill still owns the branch, the language, and the deploy defaults.
 
 ## Pull request
 

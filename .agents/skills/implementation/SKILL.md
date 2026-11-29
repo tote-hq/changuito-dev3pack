@@ -10,6 +10,8 @@ description: >-
 
 # Implementation
 
+If the user said fast lane, stop and follow the `fast-lane` skill. Do not start the review loop.
+
 The main chat follows the `delegate` skill. It launches the builder in the background and stays free. When the builder finishes, it launches the reviewer in the background. It does not write the product code and it does not wait on either agent.
 
 This is not the Orca workflow. Orca stays the path for `tote-hq/stellar` and `tote-hq/changuito-tasks`.

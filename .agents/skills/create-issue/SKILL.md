@@ -64,4 +64,4 @@ gh issue create --repo tote-hq/changuito-dev3pack \
 
 Do not commit the TDD. Do not open a pull request for it.
 
-Tell the user the issue URL. Implementation starts from that issue when the user asks for it.
+Tell the user the issue URL. If the user asked for fast lane, the next skill is `fast-lane`, not `implementation`. Otherwise implementation starts from that issue when the user asks for it.

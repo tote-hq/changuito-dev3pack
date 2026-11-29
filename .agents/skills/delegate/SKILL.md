@@ -4,7 +4,7 @@ description: >-
   Keeps the main chat free. Every task is launched as a background subagent
   so the main chat can take the next instruction and start another agent.
   Use on every request that investigates, edits, reviews, deploys, or runs
-  commands, including create-issue and implementation.
+  commands, including create-issue, implementation, and fast-lane.
 ---
 
 # Delegate
