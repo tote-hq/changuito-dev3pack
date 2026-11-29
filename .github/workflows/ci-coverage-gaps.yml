@@ -1,0 +1,92 @@
+name: CI coverage gaps
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-gaps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (${{ matrix.app }}, report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ["apps/web", "apps/pay"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install ESLint (not saved to the lockfile)
+        run: npm install --no-save --no-audit --no-fund eslint@9 @eslint/js@9 typescript-eslint@8
+      - name: Lint
+        run: npm run lint -w ./${{ matrix.app }}
+
+  e2e-local:
+    name: E2E against local dev servers (landing + shell)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LANDING_BASE_URL: http://localhost:3125
+      APP_BASE_URL: http://localhost:3124
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -p packages/mcp
+      - run: npx playwright install --with-deps chromium
+      - name: Start local servers
+        run: |
+          (npm run dev -w @changuito/web > web.log 2>&1 &)
+          (npm run dev -w @changuito/landing > landing.log 2>&1 &)
+          npx -y wait-on@8 -t 180000 http://localhost:3124 http://localhost:3125
+      - name: Playwright (landing + shell, localhost only)
+        run: npx playwright test --project=landing --project=shell
+      - if: always()
+        run: tail -n 80 web.log landing.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-local-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  custody-devnet-readonly:
+    name: Custody program on devnet (read-only RPC check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PROGRAM_ID: uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL
+      RPC: https://api.devnet.solana.com
+    steps:
+      - name: getAccountInfo + getSignaturesForAddress (no transactions sent)
+        run: |
+          set -euo pipefail
+          info=$(curl -sS -X POST "$RPC" -H 'content-type: application/json' \
+            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"getAccountInfo\",\"params\":[\"$PROGRAM_ID\",{\"encoding\":\"base64\"}]}")
+          echo "$info" | jq '.result.value | {executable, owner, lamports}'
+          test "$(echo "$info" | jq -r '.result.value.executable')" = "true"
+          test "$(echo "$info" | jq -r '.result.value.owner')" = "BPFLoaderUpgradeab1e11111111111111111111111"
+          sigs=$(curl -sS -X POST "$RPC" -H 'content-type: application/json' \
+            -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"getSignaturesForAddress\",\"params\":[\"$PROGRAM_ID\",{\"limit\":20}]}")
+          echo "Recent signatures: $(echo "$sigs" | jq '.result | length')"
+          echo "$sigs" | jq -r '.result[] | "\(.blockTime | todate) err=\(.err) \(.signature)"'
