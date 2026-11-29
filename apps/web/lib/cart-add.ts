@@ -6,12 +6,12 @@
  * the turn already holds. A click names the store, so an unset order calls
  * `choose_retailer` before the add.
  */
-import type { SessionSnapshot } from '@changuito/mcp/session';
+import type { SessionSnapshot, SessionState } from '@changuito/mcp/session';
 
 import type { RenderCache } from './agent/render-tools.ts';
 import { autoRenderCart, foreignCartSku, rememberStructured, type CotoCacheItem } from './agent/render-tools.ts';
 import { chainChoiceOn } from './agent/search-compare.ts';
-import { DIA_LINES_CLOSED, diaCartClosedMessage } from './agent/prompt.ts';
+import { diaCartClosedMessage } from './agent/prompt.ts';
 import { freezeAllowed } from './checkout/coto-real.ts';
 import type { UiEvent } from './protocol.ts';
 
@@ -46,25 +46,21 @@ export function diaChainRefused(diaEnabled: boolean, chain: 'dia' | 'coto'): boo
 
 /**
  * Point a model `add_to_cart` at Coto while Día search is off.
- * The first call is `choose_retailer` for Coto. A Día basket that already
- * has lines makes that call fail, so the same switch is repeated with
- * `replace_cart` and the Día line is not written. The notice stays on the
- * tool result either way.
+ * `chooseOrder` drops `carts.dia` only when `replace` is set. This never
+ * sets it, and writes the Día cart id back if anything cleared it. The
+ * following add then lands on the Coto lines. The Día cart id stays.
  */
-export async function runCotoAddSteer(args: {
+export function steerAddOntoCoto(args: {
   diaOn: boolean;
-  order: string | undefined;
+  state: SessionState;
   cart: { retailer?: string; lines?: readonly unknown[] } | undefined;
-  call: (name: string, input: Record<string, unknown>) => Promise<{ isError: boolean }>;
-}): Promise<{ proceed: boolean; notice?: string }> {
-  if (args.diaOn || args.order === 'coto') return { proceed: true };
+}): { notice?: string } {
+  if (args.diaOn || args.state.getOrder() === 'coto') return {};
   const notice = diaCartClosedMessage(args.cart, false);
-  let chosen = await args.call('choose_retailer', { retailer: 'coto' });
-  if (chosen.isError && notice) {
-    chosen = await args.call('choose_retailer', { retailer: 'coto', replace_cart: true });
-  }
-  if (chosen.isError) return { proceed: false, notice: notice ?? DIA_LINES_CLOSED };
-  return { proceed: true, notice };
+  const diaCartId = args.state.snapshot().carts.dia;
+  args.state.chooseOrder('coto', { replace: false, hasLines: false });
+  if (diaCartId) args.state.rememberCart('dia', diaCartId);
+  return { notice };
 }
 
 export function parseCartAddBody(raw: unknown): ParseCartAdd {

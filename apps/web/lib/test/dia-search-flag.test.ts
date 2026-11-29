@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 
 import type { CatalogItem } from '@changuito/mcp/compare';
+import { createSessionState, type SessionState } from '@changuito/mcp/session';
 import type { Cart } from '@changuito/mcp/types';
 
 import { autoRenderCart, emptyCache } from '../agent/render-tools.ts';
@@ -13,9 +14,9 @@ import {
   dualCheckoutStamp,
   dualSearchOn,
   productSearchPlan,
-  searchProductsForSession,
   searchMode,
 } from '../agent/search-compare.ts';
+import { dispatchAgentTool, type AgentToolUse } from '../agent/tool-dispatch.ts';
 import {
   addGoesToCoto,
   addToCartDescription,
@@ -23,7 +24,8 @@ import {
   diaCartClosedMessage,
   stateBanner,
 } from '../agent/prompt.ts';
-import { diaChainRefused, runCotoAddSteer } from '../cart-add.ts';
+import { diaChainRefused } from '../cart-add.ts';
+import { __setConfigForTests } from '../config.ts';
 import type { UiEvent } from '../protocol.ts';
 
 const retailerSearchCli = new URL('../../../../scripts/retailer-search-config.mjs', import.meta.url).href;
@@ -66,8 +68,93 @@ describe('searchMode with Día disabled', () => {
   });
 });
 
+function diaOffConfig(): void {
+  __setConfigForTests({
+    chat_dual_compare: true,
+    chat_dual_checkout_demo: true,
+    retailer_search: { order: ['dia', 'coto'], enabled: { dia: false, coto: true } },
+  });
+}
+
+function diaLocation(state: SessionState): void {
+  state.setLocation({
+    retailer: 'dia',
+    country: 'AR',
+    postalCode: '1425',
+    sellers: [{ id: '1', name: 'Dia' }],
+    salesChannel: '1',
+    degraded: false,
+  });
+}
+
+/**
+ * The MCP client the loop's dispatch actually calls. `choose_retailer` uses
+ * the real session rule, including the delete on `replace`. `add_to_cart`
+ * writes a Día line only while the order is still Día.
+ */
+function sessionMcp(state: SessionState, counts: { search: number; diaAdds: number; replace: number }) {
+  return async (use: AgentToolUse) => {
+    if (use.name === 'search_products') {
+      counts.search += 1;
+      return { isError: false, content: 'dia catalog', structured: { products: [] } };
+    }
+    if (use.name === 'choose_retailer') {
+      const input = (use.input ?? {}) as { retailer?: string; replace_cart?: boolean };
+      if (input.replace_cart === true) counts.replace += 1;
+      const next = input.retailer === 'coto' ? 'coto' : 'dia';
+      const hasLines = state.getOrder() === 'dia' && Boolean(state.snapshot().carts.dia);
+      const result = state.chooseOrder(next, { replace: input.replace_cart === true, hasLines });
+      return { isError: result === 'needs_replace', content: result };
+    }
+    if (use.name === 'add_to_cart') {
+      const items = ((use.input as { items?: Array<{ sku_id?: string; quantity?: number }> } | null)?.items ?? []);
+      if (state.getOrder() !== 'coto') {
+        counts.diaAdds += 1;
+        return { isError: false, content: 'added on día' };
+      }
+      const lines = state.cotoLines().map((line) => ({ id: line.id, quantity: line.quantity }));
+      for (const item of items) {
+        if (!item.sku_id) continue;
+        const found = lines.find((line) => line.id === item.sku_id);
+        const quantity = item.quantity ?? 1;
+        if (found) found.quantity += quantity;
+        else lines.push({ id: item.sku_id, quantity });
+      }
+      state.setCotoLines(lines);
+      return {
+        isError: false,
+        content: `coto ${lines.map((line) => line.id).join(',')}`,
+        structured: {
+          cart: {
+            retailer: 'coto' as const,
+            cartId: state.cotoCartId(),
+            lines: lines.map((line, index) => ({
+              index,
+              skuId: line.id,
+              name: line.id,
+              quantity: line.quantity,
+              sellerId: 'coto',
+              unitPrice: { centavos: 100, display: '$1' },
+              lineTotal: { centavos: 100, display: '$1' },
+              available: true,
+            })),
+            total: { centavos: 100, display: '$1' },
+            messages: [],
+          },
+        },
+      };
+    }
+    return { isError: true, content: `unexpected ${use.name}` };
+  };
+}
+
 describe('Día off in the loop', () => {
+  afterEach(() => {
+    __setConfigForTests(null);
+  });
+
   it('searches Coto on a Día session and does not call the Día MCP', async () => {
+    diaOffConfig();
     const mode = searchMode({ compareOn: true, cotoEnabled: true, diaEnabled: false, retailer: 'dia' });
     assert.equal(mode, 'coto');
     assert.equal(productSearchPlan({ tool: 'search_products', mode, diaEnabled: false }), 'coto');
@@ -76,16 +163,14 @@ describe('Día off in the loop', () => {
     assert.equal(dualCheckoutStamp({ demoOn: true, cotoEnabled: true, diaEnabled: false }), false);
     assert.equal(autoCompareOn({ compareOn: true, cotoEnabled: true, diaEnabled: false }), false);
 
-    let mcp = 0;
+    const state = createSessionState();
+    diaLocation(state);
+    const counts = { search: 0, diaAdds: 0, replace: 0 };
     const events: UiEvent[] = [];
     const cache = emptyCache();
-    const searched = await searchProductsForSession({
-      compareOn: true,
-      cotoEnabled: true,
-      diaEnabled: false,
-      retailer: 'dia',
-      id: 'dia-off',
-      query: 'leche',
+    const searched = await dispatchAgentTool({
+      use: { id: 'dia-off', name: 'search_products', input: { query: 'leche' } },
+      state,
       cache,
       emit: (event) => events.push(event),
       searcher: {
@@ -93,32 +178,32 @@ describe('Día off in the loop', () => {
           return [cotoHit()];
         },
       },
-      callMcp: async (use) => {
-        mcp += 1;
-        assert.equal(use.name, 'search_products');
-        return { products: [] };
-      },
+      callMcp: sessionMcp(state, counts),
     });
-    assert.equal(mcp, 0);
+    assert.equal(counts.search, 0);
+    assert.equal(counts.diaAdds, 0);
+    assert.equal(counts.replace, 0);
     assert.equal(searched.isError, false);
-    const note = searched.content;
-    assert.match(note, /c1/);
-    const finished = events[1];
-    if (finished?.t !== 'search_compare' || finished.status === 'pending') {
-      assert.fail('expected Coto hits');
+    assert.equal(searched.dualCheckout, false);
+    assert.notEqual(cache.dualCheckout, true);
+    assert.match(searched.content, /c1/);
+    assert.equal(events.some((event) => JSON.stringify(event).includes('Seguir en Día')), false);
+    const compares = events.filter((event) => event.t === 'search_compare');
+    assert.ok(compares.length > 0);
+    for (const event of compares) {
+      assert.deepEqual(event.chains, ['coto']);
+      if (event.status !== 'pending') assert.equal(event.dia.length, 0);
     }
-    assert.deepEqual(finished.chains, ['coto']);
-    assert.equal(finished.dia.length, 0);
+    const finished = compares.find((event) => event.status !== 'pending');
+    if (!finished) assert.fail('expected Coto hits');
     assert.equal(finished.coto[0]?.id, 'c1');
-
-    const loop = read('lib/agent/loop.ts');
-    const at = loop.indexOf("plan === 'none' || plan === 'coto'");
-    const call = loop.indexOf('searchProductsForSession(', at);
-    assert.ok(at !== -1 && call > at);
-    assert.match(loop, /soloDia = demoOn && !retailers\.enabled\.coto/);
+    assert.equal(state.snapshot().carts.dia, undefined);
+    assert.match(read('lib/agent/loop.ts'), /dispatchAgentTool\(/);
+    assert.match(read('lib/agent/loop.ts'), /soloDia = demoOn && !retailers\.enabled\.coto/);
   });
 
   it('keeps an existing Día cart and adds no Día line', async () => {
+    diaOffConfig();
     const cart: Cart = {
       retailer: 'dia',
       cartId: 'dia-1',
@@ -154,26 +239,35 @@ describe('Día off in the loop', () => {
     assert.match(reply ?? '', /Día is not taking new lines/);
     assert.equal(cache.cart.lines.length, 1);
     assert.equal(addGoesToCoto(false, cache.cart), true);
-    const calls: Array<{ name: string; input: Record<string, unknown> }> = [];
-    const steer = await runCotoAddSteer({
-      diaOn: false,
-      order: 'dia',
-      cart: cache.cart,
-      call: async (name, input) => {
-        calls.push({ name, input });
-        if (name === 'choose_retailer' && input.replace_cart !== true) return { isError: true };
-        return { isError: false };
+    const state = createSessionState();
+    diaLocation(state);
+    state.chooseOrder('dia');
+    state.rememberCart('dia', cart.cartId);
+    const counts = { search: 0, diaAdds: 0, replace: 0 };
+    const added = await dispatchAgentTool({
+      use: {
+        id: 'add-1',
+        name: 'add_to_cart',
+        input: { items: [{ sku_id: 'c1', quantity: 1 }] },
       },
+      state,
+      cache,
+      emit: (event) => events.push(event),
+      callMcp: sessionMcp(state, counts),
     });
-    assert.equal(steer.proceed, true);
-    assert.equal(steer.notice, DIA_LINES_CLOSED);
-    assert.deepEqual(
-      calls.map((row) => row.input),
-      [{ retailer: 'coto' }, { retailer: 'coto', replace_cart: true }],
-    );
-    assert.equal(cache.cart.lines.length, 1);
-    assert.equal(cache.cart.lines[0]?.skuId, 'd1');
-    assert.match(read('lib/agent/loop.ts'), /appendCompareNote\(result\.content, closedDia\)/);
+    assert.equal(counts.search, 0);
+    assert.equal(counts.diaAdds, 0);
+    assert.equal(counts.replace, 0);
+    assert.equal(state.snapshot().carts.dia, 'dia-1');
+    assert.equal(state.getOrder(), 'coto');
+    assert.deepEqual(state.cotoLines(), [{ id: 'c1', quantity: 1 }]);
+    assert.equal(cart.lines.length, 1);
+    assert.equal(cart.lines[0]?.skuId, 'd1');
+    assert.equal(cache.handoffUrl, 'https://dia.example/cart');
+    assert.equal(cache.handoffFor, 'dia-1');
+    assert.match(added.content, new RegExp(DIA_LINES_CLOSED.replace(/[.]/g, '\\.')));
+    assert.equal(added.dualCheckout, false);
+    assert.equal(events.some((event) => event.t === 'search_compare'), false);
     const description = addToCartDescription('Add one or more SKUs to the cart.', false);
     const banner = stateBanner({
       retailer: 'dia',
