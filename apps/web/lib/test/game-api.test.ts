@@ -190,3 +190,97 @@ describe('game API across Worker isolates', () => {
     }
   });
 });
+
+describe('house rival fallback', () => {
+  const SEEDS = Array.from({ length: 40 }, (_, i) => `house-seed-${i}`);
+
+  it('is deterministic, finishes the aisle, and is decent but beatable', async () => {
+    const { houseTape } = await import('../game/house.ts');
+    const { replay } = await import('../game/engine.ts');
+    let beatable = 0;
+    for (const seed of SEEDS) {
+      const a = houseTape(seed);
+      const b = houseTape(seed);
+      assert.deepEqual(a.moves, b.moves);
+      assert.equal(a.moves.length, STEPS);
+      const run = replay(seed, a.moves);
+      assert.equal(run.status, 'finished');
+      assert.equal(run.score, a.score);
+      assert.ok(a.score > 0, `${seed} scores something`);
+      const best = replay(seed, tapeOf(seed, false) as never);
+      if (a.score < best.score) beatable++;
+    }
+    assert.ok(beatable >= SEEDS.length * 0.9, `a greedy player beats the house on ${beatable} of ${SEEDS.length} aisles`);
+  });
+
+  it('answers the ghost endpoint for an empty aisle without storing anything', async () => {
+    const store = createMemoryStore();
+    const ghost = await readGhost(store, 'empty-aisle');
+    assert.equal(ghost.json.present, true);
+    assert.equal(ghost.json.house, true);
+    assert.equal(ghost.json.label, 'House rival');
+    assert.equal(ghost.json.gameId, 'house');
+    assert.equal((ghost.json.moves as unknown[]).length, STEPS);
+    assert.equal(await store.ghost('empty-aisle'), undefined);
+
+    const started = await startGame(store, { seed: 'empty-aisle' });
+    const rival = started.json.rival as { present: boolean; house: boolean; finalScore: number; label: string };
+    assert.equal(rival.present, true);
+    assert.equal(rival.house, true);
+    assert.equal(rival.label, 'House rival');
+    assert.equal(rival.finalScore, ghost.json.score);
+    assert.equal(await store.ghost('empty-aisle'), undefined);
+  });
+
+  it('is replaced by any real finished run, even a lower one, and a crash does not replace it', async () => {
+    const store = createMemoryStore();
+    const seed = 'replace-aisle';
+    const house = await readGhost(store, seed);
+    const crashed = await startGame(store, { seed });
+    await finishGame(store, `Bearer ${crashed.json.apiKey as string}`, { moves: ['left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left'] });
+    assert.equal((await readGhost(store, seed)).json.house, true);
+
+    const real = await startGame(store, { seed });
+    const lazy = Array.from({ length: STEPS }, () => 'stay');
+    const done = await finishGame(store, `Bearer ${real.json.apiKey as string}`, { moves: lazy });
+    if (done.json.status === 'finished') {
+      const after = await readGhost(store, seed);
+      assert.equal(after.json.house, false);
+      assert.equal(after.json.score, done.json.score);
+      assert.notEqual(after.json.gameId, 'house');
+      assert.equal(after.json.label, undefined);
+      assert.ok(Number(after.json.score) <= Number(house.json.score));
+    } else {
+      // The aisle punishes a lazy run. Use the greedy tape instead.
+      const second = await startGame(store, { seed });
+      const finished = await finishGame(store, `Bearer ${second.json.apiKey as string}`, { moves: tapeOf(seed, false) });
+      assert.equal(finished.json.status, 'finished');
+      const after = await readGhost(store, seed);
+      assert.equal(after.json.house, false);
+      assert.equal(after.json.score, finished.json.score);
+    }
+  });
+
+  it('a real finished run on the proof aisle keeps its own rival and label', async () => {
+    const store = createMemoryStore();
+    const seed = 'proof-aisle';
+    const first = await startGame(store, { seed });
+    const done = await finishGame(store, `Bearer ${first.json.apiKey as string}`, { moves: tapeOf(seed, false) });
+    assert.equal(done.json.status, 'finished');
+    const next = await startGame(store, { seed });
+    const rival = next.json.rival as { house: boolean; label?: string; finalScore: number };
+    assert.equal(rival.house, false);
+    assert.equal(rival.label, undefined);
+    assert.equal(rival.finalScore, done.json.score);
+  });
+
+  it('beating the house is a win and the run is crowned', async () => {
+    const store = createMemoryStore();
+    const seed = 'win-vs-house';
+    const started = await startGame(store, { seed });
+    const done = await finishGame(store, `Bearer ${started.json.apiKey as string}`, { moves: tapeOf(seed, false) });
+    const house = (started.json.rival as { finalScore: number }).finalScore;
+    assert.equal(done.json.beatRival, Number(done.json.score) > house);
+    assert.equal((await readGhost(store, seed)).json.house, false);
+  });
+});

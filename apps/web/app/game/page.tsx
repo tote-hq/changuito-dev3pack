@@ -14,11 +14,12 @@ async function openingGhost(seed: string | undefined): Promise<InitialGhost> {
   const fallback = { seed: aisleSeed(seed), present: false, score: 0 };
   try {
     const result = await readGhost(sharedGameStore(), seed);
-    const json = result.json as { seed?: string; present?: boolean; score?: number };
+    const json = result.json as { seed?: string; present?: boolean; score?: number; house?: boolean };
     return {
       seed: typeof json.seed === 'string' ? json.seed : fallback.seed,
       present: json.present === true,
       score: json.present === true ? Number(json.score ?? 0) : 0,
+      house: json.present === true && json.house === true,
     };
   } catch {
     return fallback;

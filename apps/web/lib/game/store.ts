@@ -6,6 +6,8 @@ export interface GhostTape {
   score: number;
   moves: Direction[];
   gameId: string;
+  /** True for the scripted house rival. Never stored as a ghost. */
+  house?: boolean;
 }
 
 export interface StoredRun {

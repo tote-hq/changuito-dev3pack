@@ -35,7 +35,7 @@ interface GameView {
   beatRival: boolean;
   ahead: AheadRow[];
   lastPickup: { points: number } | null;
-  rival: { present: boolean; lane: number | null; score: number; finalScore: number };
+  rival: { present: boolean; house: boolean; lane: number | null; score: number; finalScore: number };
   apiKey?: string;
   replay?: string[];
 }
@@ -63,6 +63,7 @@ function asView(json: Record<string, unknown>): GameView {
     lastPickup: pickupOf(json),
     rival: {
       present: rival.present === true,
+      house: rival.house === true,
       lane: typeof rival.lane === 'number' ? rival.lane : null,
       score: Number(rival.score ?? 0),
       finalScore: Number(rival.finalScore ?? 0),
@@ -405,7 +406,7 @@ function Aisle({
         <p className="timer" data-testid="game-time">{gameCopy.clock(view.secondsLeft)}</p>
         <div className="scores">
           <span className="score-pill you is-pop" key={view.score} data-testid="game-score">{gameCopy.youScore(view.score)}</span>
-          <span className="score-pill rival" data-testid="game-rival">{view.rival.present ? gameCopy.rivalScore(view.rival.score) : gameCopy.rivalNoneShort}</span>
+          <span className="score-pill rival" data-testid="game-rival">{view.rival.present ? (view.rival.house ? gameCopy.houseScore(view.rival.score) : gameCopy.rivalScore(view.rival.score)) : gameCopy.rivalNoneShort}</span>
         </div>
         <span className="aisle-tag">{gameCopy.aisle(aisleNumber(view.seed))}</span>
       </div>
@@ -495,6 +496,7 @@ export interface InitialGhost {
   seed: string;
   present: boolean;
   score: number;
+  house?: boolean;
 }
 
 export function PlayRunner({
@@ -524,6 +526,7 @@ export function PlayRunner({
   const [previewSeed, setPreviewSeed] = useState(initialGhost?.seed ?? seed ?? '');
   const [previewScore, setPreviewScore] = useState(initialGhost?.score ?? 0);
   const [previewPresent, setPreviewPresent] = useState(initialGhost?.present ?? false);
+  const [previewHouse, setPreviewHouse] = useState(initialGhost?.house === true);
   const [live, setLive] = useState('');
   const [announce, setAnnounce] = useState('');
   const aisleEl = useRef<HTMLDivElement | null>(null);
@@ -557,11 +560,12 @@ export function PlayRunner({
     let stop = false;
     void fetch(`/api/game/ghost${query}`, { headers: { accept: 'application/json' } })
       .then((res) => res.json())
-      .then((json: { seed?: string; score?: number; present?: boolean }) => {
+      .then((json: { seed?: string; score?: number; present?: boolean; house?: boolean }) => {
         if (stop) return;
         if (typeof json.seed === 'string') setPreviewSeed(json.seed);
         setPreviewScore(json.present ? Number(json.score ?? 0) : 0);
         setPreviewPresent(Boolean(json.present));
+        setPreviewHouse(json.present === true && json.house === true);
       })
       .catch(() => {});
     return () => {
@@ -715,7 +719,7 @@ export function PlayRunner({
       const opened = asView(json);
       const moves = (opened.replay ?? []).filter(isDirection);
       const tape: GhostTape | null = moves.length
-        ? { seed: opened.seed, score: opened.rival.finalScore, moves, gameId: 'replay' }
+        ? { seed: opened.seed, score: opened.rival.finalScore, moves, gameId: 'replay', house: opened.rival.house }
         : null;
       metaRef.current = { gameId: opened.gameId, seed: opened.seed, apiKey: opened.apiKey ?? '' };
       tapeRef.current = tape;
@@ -725,6 +729,7 @@ export function PlayRunner({
       setAimLane(1);
       setPreviewSeed(opened.seed);
       setPreviewScore(opened.rival.finalScore);
+      setPreviewHouse(opened.rival.house);
       setView(asView(toStateJson(run, tape, metaRef.current)));
       setPhase('playing');
     } catch {
@@ -863,6 +868,7 @@ export function PlayRunner({
               <div className={youLead ? 'score-card' : 'score-card is-ahead'}>
                 <div className="who">{gameCopy.rivalTag}</div>
                 <div className="pts" data-testid="game-rival">{rivalPresent ? gameCopy.pts(theirs) : gameCopy.rivalNone}</div>
+                {rivalPresent && view.rival.house ? <div className="aisle-mini house-note" data-testid="game-house">{gameCopy.houseTag}</div> : null}
                 <div className="aisle-mini">{gameCopy.aisle(aisleNumber(view.seed))}</div>
               </div>
             </div>
@@ -911,9 +917,9 @@ export function PlayRunner({
           </div>
           <div>
             <div className="rival-card">
-              <div className="rival-label">{gameCopy.challenge}</div>
+              <div className="rival-label" data-testid="game-rival-label">{previewPresent && previewHouse ? gameCopy.houseCard : gameCopy.challenge}</div>
               <div className="rival-score" data-testid="game-rival">{previewPresent ? gameCopy.rivalScore(previewScore) : gameCopy.rivalNoneTitle}</div>
-              <div className="rival-meta">{previewPresent ? gameCopy.aisleMeta(number) : gameCopy.aisleOpen(number)}</div>
+              <div className="rival-meta">{previewPresent ? (previewHouse ? gameCopy.houseMeta(number) : gameCopy.aisleMeta(number)) : gameCopy.aisleOpen(number)}</div>
             </div>
             <div className="picker-block">
               <div className="picker-label">{gameCopy.pick}</div>

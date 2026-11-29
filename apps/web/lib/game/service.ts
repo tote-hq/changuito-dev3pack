@@ -1,5 +1,6 @@
 import { STEPS, isDirection, type Direction } from './constants.ts';
 import { applyMove, createRun, replay, type Run } from './engine.ts';
+import { HOUSE_RIVAL_LABEL, houseTape } from './house.ts';
 import { aisleSeed, bearer, cleanCallsign, newId } from './ids.ts';
 import { createMemoryStore, type GameStore, type GhostTape, type StoredRun } from './store.ts';
 import { directionsOf, toStateJson } from './view.ts';
@@ -29,6 +30,11 @@ async function stateOf(stored: StoredRun, apiKey?: string): Promise<Record<strin
   );
 }
 
+/** The best real finished run on the aisle, else the scripted house run. */
+async function rivalFor(store: GameStore, seed: string): Promise<GhostTape> {
+  return (await store.ghost(seed)) ?? houseTape(seed);
+}
+
 async function crown(store: GameStore, stored: StoredRun): Promise<void> {
   if (stored.run.status !== 'finished') return;
   const current = await store.ghost(stored.seed);
@@ -45,7 +51,7 @@ async function crown(store: GameStore, stored: StoredRun): Promise<void> {
 export async function startGame(store: GameStore, body: unknown, now = new Date()): Promise<GameResult> {
   const data = asRecord(body);
   const seed = aisleSeed(data.seed, now);
-  const rival = await store.ghost(seed);
+  const rival = await rivalFor(store, seed);
   const stored: StoredRun = {
     gameId: newId('g_'),
     apiKey: newId(''),
@@ -145,9 +151,17 @@ export async function finishGame(store: GameStore, authorization: string | null,
 
 export async function readGhost(store: GameStore, seedInput: unknown, now = new Date()): Promise<GameResult> {
   const seed = aisleSeed(seedInput, now);
-  const ghost = await store.ghost(seed);
-  if (!ghost) return { status: 200, json: { seed, present: false, score: 0, moves: [] } };
-  return { status: 200, json: { seed, present: true, score: ghost.score, moves: ghost.moves, gameId: ghost.gameId } };
+  const ghost = await rivalFor(store, seed);
+  if (ghost.house === true) {
+    return {
+      status: 200,
+      json: { seed, present: true, house: true, label: HOUSE_RIVAL_LABEL, score: ghost.score, moves: ghost.moves, gameId: ghost.gameId },
+    };
+  }
+  return {
+    status: 200,
+    json: { seed, present: true, house: false, score: ghost.score, moves: ghost.moves, gameId: ghost.gameId },
+  };
 }
 
 export { createMemoryStore };
