@@ -28,6 +28,15 @@ export function showFundingButton(solanaAddress: string | null, centavos: number
   return Boolean(solanaAddress) && centavos > 0;
 }
 
+/**
+ * A successful copy is a short green state. The red note stays an error,
+ * so the button never paints the URL as a warning.
+ */
+export function fundingButtonState(copied: boolean): { label: 'cta' | 'copied'; className: string } {
+  if (copied) return { label: 'copied', className: 'btn btn-ghost funding-copied' };
+  return { label: 'cta', className: 'btn btn-ghost' };
+}
+
 export function newFundingRow(input: { id: string; wallet: string; amountArs: number; now: Date }): FundingRow {
   return {
     id: input.id,

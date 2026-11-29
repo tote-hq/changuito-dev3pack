@@ -756,6 +756,12 @@ button.card[aria-disabled='true'] { cursor: default; }
   border-color: var(--border);
 }
 .btn-ghost:hover { background: rgba(42, 26, 20, 0.06); }
+.btn-ghost.funding-copied,
+.btn-ghost.funding-copied:hover {
+  background: var(--ok);
+  color: #fff;
+  border-color: var(--ok);
+}
 .btn-pay { flex: 1; min-width: 44px; min-height: 44px; }
 /* Logout is solid arcilla. Espresso on arcilla is 5.67:1; white would be 2.95:1. */
 .btn-logout { background: var(--chg-arcilla); color: var(--chg-espresso); }
