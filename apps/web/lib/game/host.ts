@@ -32,3 +32,16 @@ export function isGamePublicPath(pathname: string): boolean {
 export function isGamePage(pathname: string): boolean {
   return pathname === '/game' || pathname.startsWith('/game/');
 }
+
+/**
+ * The pages allowed to frame the game, and so the only origins that may hear
+ * from it. security-headers.ts builds frame-ancestors from the same list.
+ */
+export const GAME_PARENT_ORIGINS = [
+  'https://app.bytearena.fun',
+  'https://bytearena.fun',
+  'https://www.bytearena.fun',
+] as const;
+
+/** Set by the middleware on game pages only, read by the root layout for lang. */
+export const GAME_SURFACE_HEADER = 'x-chg-game';

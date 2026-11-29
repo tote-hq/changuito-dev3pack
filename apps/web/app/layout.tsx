@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 
+import { headers } from 'next/headers';
+
 import { Analytics } from '../components/Analytics';
 import { ViewportLock } from '../components/ViewportLock';
+import { GAME_SURFACE_HEADER } from '../lib/game/host.ts';
 import { HTML_LANG, inLang } from '../lib/lang.ts';
 import { langFromCookie } from '../lib/lang-server.ts';
 import './globals.css';
@@ -64,8 +67,15 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await langFromCookie();
+  // The game is Spanish whatever the shop's cookie says; the middleware marks its pages.
+  let game = false;
+  try {
+    game = (await headers()).get(GAME_SURFACE_HEADER) === '1';
+  } catch {
+    game = false;
+  }
   return (
-    <html lang={HTML_LANG[lang]} className={inter.variable}>
+    <html lang={game ? 'es' : HTML_LANG[lang]} className={inter.variable}>
       <body className={inter.className}>
         <Analytics initialLang={lang} />
         <ViewportLock />

@@ -19,7 +19,8 @@ export function ConsentBanner({ initialLang }: { initialLang: Lang }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const sync = () => setOpen(readConsent(document.cookie) === null);
+    // The game takes no analytics and has its own words, so the shop's bar stays out of it.
+    const sync = () => setOpen(readConsent(document.cookie) === null && !/^\/game(\/|$)/.test(window.location.pathname));
     sync();
     const stop = subscribeConsent(sync);
     const root = document.documentElement;

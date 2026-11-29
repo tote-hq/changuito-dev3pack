@@ -79,7 +79,7 @@ export function GameLauncher() {
       </button>
       {open ? (
         <div className="game-overlay" role="dialog" aria-modal="true" aria-label={gameCopy.title} data-testid="game-modal">
-          <iframe className="game-frame" title={gameCopy.title} src="/game?embed=1" data-testid="changuito-game-frame" />
+          <iframe className="game-frame" title={gameCopy.title} src="/game?embed=1&host=shop" data-testid="changuito-game-frame" />
         </div>
       ) : null}
     </>

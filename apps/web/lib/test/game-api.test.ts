@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { apiHumanDecision } from '../api-human-decision.ts';
 import { STEPS } from '../game/constants.ts';
 import { applyMove, chooseGreedy, createRun, type Run } from '../game/engine.ts';
+import { createPersistingStore, type GameKv } from '../game/persist.ts';
 import { createMemoryStore } from '../game/store.ts';
 import { finishGame, moveGame, readGame, readGhost, startGame } from '../game/service.ts';
 
@@ -121,5 +122,71 @@ describe('game API', () => {
       headers: { 'user-agent': 'curl/8.4.0' },
     });
     assert.equal((await apiHumanDecision(shop, CLOSED)).kind, 'bot');
+  });
+});
+
+describe('game API across Worker isolates', () => {
+  // Two isolates share one table and nothing else, like two Workers answering one run.
+  const PROD = { NODE_ENV: 'production', DATABASE_URL: 'postgres://shared' } as NodeJS.ProcessEnv;
+  function sharedTable(): GameKv {
+    const rows = new Map<string, string>();
+    return {
+      async get(key) {
+        const raw = rows.get(key);
+        return raw === undefined ? undefined : JSON.parse(raw);
+      },
+      async set(key, value) {
+        rows.set(key, JSON.stringify(value));
+      },
+    };
+  }
+
+  it('keeps the step consistent when different isolates answer consecutive moves', async () => {
+    const kv = sharedTable();
+    const isolates = [createPersistingStore(PROD, kv), createPersistingStore(PROD, kv), createPersistingStore(PROD, kv)];
+    const started = await startGame(isolates[0]!, { callsign: 'Tester', seed: 'isolate-seed' });
+    const token = started.json.apiKey as string;
+    const gameId = started.json.gameId as string;
+    let expected = 0;
+    let local: Run = createRun('isolate-seed');
+    for (let i = 0; i < 24; i++) {
+      // A different isolate each time, in an order that used to read a stale copy.
+      const store = isolates[(i * 2 + 1) % isolates.length]!;
+      const seen = await readGame(store, { authorization: `Bearer ${token}`, gameId });
+      assert.equal(seen.json.step, expected, `state before move ${i}`);
+      const direction = chooseGreedy(local);
+      local = applyMove(local, direction);
+      const moved = await moveGame(store, `Bearer ${token}`, { direction, step: expected });
+      if (moved.json.status !== 'playing') break;
+      assert.equal(moved.status, 200, `move ${i}: ${String(moved.json.error)}`);
+      expected += 1;
+      assert.equal(moved.json.step, expected);
+      // The isolate that opened the run reads it too and never sees an older step.
+      const opener = await readGame(isolates[0]!, { authorization: null, gameId });
+      assert.equal(opener.json.step, expected, `opener after move ${i}`);
+    }
+    assert.ok(expected >= 10);
+  });
+
+  it('falls back to memory when the table is unreachable', async () => {
+    const broken: GameKv = {
+      async get() {
+        throw new Error('down');
+      },
+      async set() {
+        throw new Error('down');
+      },
+    };
+    const store = createPersistingStore(PROD, broken);
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const started = await startGame(store, { seed: 'fallback-seed' });
+      const moved = await moveGame(store, `Bearer ${started.json.apiKey as string}`, { direction: 'stay', step: 0 });
+      assert.equal(moved.status, 200);
+      assert.equal(moved.json.step, 1);
+    } finally {
+      console.error = quiet;
+    }
   });
 });

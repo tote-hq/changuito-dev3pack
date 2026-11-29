@@ -21,64 +21,80 @@ function isGhost(value: unknown): value is GhostTape {
   return typeof row.seed === 'string' && typeof row.score === 'number' && Array.isArray(row.moves);
 }
 
-export function createPersistingStore(env: NodeJS.ProcessEnv = process.env): GameStore {
+export interface GameKv {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown, ttlSeconds: number): Promise<void>;
+}
+
+const databaseKv: GameKv = { get: kvGet, set: kvSet };
+
+/**
+ * One Worker isolate keeps a small memory copy, but with a database the table is
+ * the truth. A run read from memory alone goes stale the moment another isolate
+ * answers the next move: the first isolate still says step 0 while the run is on
+ * step 6, so a correct move came back 409 and the state seemed to walk backward.
+ * With a database every read asks the table first, and memory only stands in when
+ * the table has nothing or cannot be reached.
+ */
+export function createPersistingStore(env: NodeJS.ProcessEnv = process.env, kv: GameKv = databaseKv): GameStore {
   const memory = createMemoryStore();
   const on = () => gamePersistEnabled(env);
 
   return {
     async getById(id) {
-      const hit = await memory.getById(id);
-      if (hit || !on()) return hit;
+      if (!on()) return memory.getById(id);
       try {
-        const row = await kvGet(`game:run:${id}`);
-        if (!isStoredRun(row)) return undefined;
-        await memory.save(row);
-        return row;
+        const row = await kv.get(`game:run:${id}`);
+        if (isStoredRun(row)) {
+          await memory.save(row);
+          return row;
+        }
       } catch (error) {
         console.error('[game] read run failed:', error);
-        return undefined;
       }
+      return memory.getById(id);
     },
     async getByKey(apiKey) {
-      const hit = await memory.getByKey(apiKey);
-      if (hit || !on()) return hit;
+      if (!on()) return memory.getByKey(apiKey);
       try {
-        const id = await kvGet(`game:key:${apiKey}`);
-        if (typeof id !== 'string') return undefined;
-        return this.getById(id);
+        const id = await kv.get(`game:key:${apiKey}`);
+        if (typeof id === 'string') {
+          const row = await this.getById(id);
+          if (row) return row;
+        }
       } catch (error) {
         console.error('[game] read key failed:', error);
-        return undefined;
       }
+      return memory.getByKey(apiKey);
     },
     async save(run) {
       await memory.save(run);
       if (!on()) return;
       try {
-        await kvSet(`game:run:${run.gameId}`, run, RUN_TTL);
-        await kvSet(`game:key:${run.apiKey}`, run.gameId, RUN_TTL);
+        await kv.set(`game:run:${run.gameId}`, run, RUN_TTL);
+        await kv.set(`game:key:${run.apiKey}`, run.gameId, RUN_TTL);
       } catch (error) {
         console.error('[game] save run failed:', error);
       }
     },
     async ghost(seed) {
-      const hit = await memory.ghost(seed);
-      if (hit || !on()) return hit;
+      if (!on()) return memory.ghost(seed);
       try {
-        const row = await kvGet(`game:ghost:${seed}`);
-        if (!isGhost(row)) return undefined;
-        await memory.saveGhost(row);
-        return row;
+        const row = await kv.get(`game:ghost:${seed}`);
+        if (isGhost(row)) {
+          await memory.saveGhost(row);
+          return row;
+        }
       } catch (error) {
         console.error('[game] read ghost failed:', error);
-        return undefined;
       }
+      return memory.ghost(seed);
     },
     async saveGhost(ghost) {
       await memory.saveGhost(ghost);
       if (!on()) return;
       try {
-        await kvSet(`game:ghost:${ghost.seed}`, ghost, GHOST_TTL);
+        await kv.set(`game:ghost:${ghost.seed}`, ghost, GHOST_TTL);
       } catch (error) {
         console.error('[game] save ghost failed:', error);
       }

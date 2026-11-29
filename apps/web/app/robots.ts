@@ -7,6 +7,20 @@ import type { MetadataRoute } from 'next';
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
+      // Link-preview crawlers may read the game page and its image, nothing else.
+      {
+        userAgent: [
+          'WhatsApp',
+          'facebookexternalhit',
+          'Twitterbot',
+          'Slackbot-LinkExpanding',
+          'TelegramBot',
+          'LinkedInBot',
+          'Discordbot',
+        ],
+        allow: ['/game', '/game/og.png'],
+        disallow: '/',
+      },
       {
         userAgent: '*',
         disallow: '/',
