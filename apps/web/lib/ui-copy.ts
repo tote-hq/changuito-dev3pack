@@ -64,6 +64,9 @@ export interface HistoryCopy {
   newChat: string;
   empty: string;
   toggleAria: string;
+  /** Group label for language and account deletion at the bottom of the menu. */
+  settingsAria: string;
+  deleteAccount: string;
   /** The chip on a row. `none` has no chip at all, so it is not here. */
   open: string;
   paid: string;
@@ -378,7 +381,9 @@ const ES: UiCopy = {
     close: 'Cerrar',
     newChat: 'Nueva compra',
     empty: 'Acá van a quedar tus compras para que las revises cuando quieras.',
-    toggleAria: 'Tus conversaciones',
+    toggleAria: 'Menú',
+    settingsAria: 'Ajustes',
+    deleteAccount: 'Eliminar cuenta',
     open: 'En curso',
     paid: 'Pagado',
   },
@@ -649,9 +654,11 @@ const EN: UiCopy = {
     close: 'Close',
     newChat: 'New purchase',
     empty: 'Your purchases will be kept here for whenever you want to look back.',
-    // Conversations, not purchases: the other control a few pixels away is the
-    // purchases one, and two names for two things.
-    toggleAria: 'Your conversations',
+    // The control opens the drawer that now also holds language and account
+    // deletion, so the name is the menu, not only the purchase list.
+    toggleAria: 'Menu',
+    settingsAria: 'Settings',
+    deleteAccount: 'Delete account',
     open: 'In progress',
     paid: 'Paid',
   },

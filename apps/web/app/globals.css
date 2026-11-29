@@ -1683,30 +1683,38 @@ button.card[aria-disabled='true'] { cursor: default; }
   color: var(--chg-arcilla);
 }
 
-/* One line under the composer: copyright, privacy, language. Partners,
-   social icons, and the founder sentence live on the landing footer.
+/* One line under the composer: copyright, privacy, terms. Language and
+   account deletion live in the menu. Partners, social icons, and the
+   founder sentence live on the landing footer.
    #4a332c (--muted) on #fafaf7 (--bg) is 11.2:1. color-scheme stays light
    with the rest of the shopper, including when the OS is dark, so the
    line is not painted onto a dark canvas. */
 .app-footer {
   flex-shrink: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 2px 8px;
+  gap: 0 4px;
   margin: 0;
-  padding: 2px 16px calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: 2px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  min-height: 24px;
   color: var(--muted);
   background: var(--bg);
   color-scheme: light;
   font-size: 12px;
   line-height: 16px;
   text-align: center;
+  white-space: nowrap;
 }
 .app-footer-copy {
-  padding: 0 4px;
+  padding: 0 2px;
   white-space: nowrap;
+}
+.app-footer-sep {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  color: var(--muted);
 }
 @media (prefers-color-scheme: dark) {
   .app-footer {
@@ -1725,13 +1733,10 @@ button.card[aria-disabled='true'] { cursor: default; }
   }
 }
 
-/* Language switch. Same 44px row as the privacy link beside it, so the
-   footer reads as one strip. It carries a word as well as the glyph because
-   the word is the whole affordance (see LangToggle), so it is wider than
-   44px and that is fine: the footer wraps. Hover stays on --muted / --text:
-   arcilla on the page background is under 3:1. The ring is inset because
-   the shell clips overflow and the empty-state footer padding is only a
-   few pixels. */
+/* Language switch, in the menu. It carries a word as well as the glyph
+   because the word is the whole affordance (see LangToggle). Hover stays
+   on --muted / --text: arcilla on the page background is under 3:1. The
+   ring is inset because the drawer and the column both clip overflow. */
 .app-lang {
   flex: 0 0 auto;
   display: inline-flex;
@@ -2020,6 +2025,14 @@ button.card[aria-disabled='true'] { cursor: default; }
   line-height: 1.45;
 }
 
+.rail-history-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .rail-history-list {
   list-style: none;
   margin: 0;
@@ -2034,6 +2047,49 @@ button.card[aria-disabled='true'] { cursor: default; }
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+/* Language and account deletion, pinned under the list so a long history
+   does not push them off the menu. 44px targets: the menu has the room
+   the footer does not. */
+.rail-history-tools {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 8px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border);
+}
+
+.rail-tool-link,
+.rail-history-tools .app-lang {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.rail-tool-link:hover,
+.rail-history-tools .app-lang:hover {
+  color: var(--text);
+  background: rgba(42, 26, 20, 0.06);
+}
+
+.rail-tool-link:focus-visible,
+.rail-history-tools .app-lang:focus-visible {
+  outline: 3px solid var(--chg-espresso);
+  outline-offset: -3px;
 }
 
 .rail-history-row {
@@ -2152,7 +2208,7 @@ button.card[aria-disabled='true'] { cursor: default; }
     transform: none;
     visibility: visible;
     transition: none;
-    padding: 24px 14px 0;
+    padding: 24px 14px 16px;
   }
 
   /* 46px, not the 24px the other rail uses: the mascot hangs 34px above the
@@ -2477,17 +2533,18 @@ button.card[aria-disabled='true'] { cursor: default; }
 }
 .onb-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
 
-/* Privacy link in the shop footer. Same 44px row as the language switch. */
+/* Privacy and terms in the shop footer. 24px meets WCAG 2.5.8; the row
+   stays one line at 320px. */
 .app-legal {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 10px;
+  min-height: 24px;
+  padding: 4px 6px;
   color: var(--muted);
   background: none;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   font: inherit;
   font-size: 12px;
   line-height: 1.35;

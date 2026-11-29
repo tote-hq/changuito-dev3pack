@@ -2,9 +2,12 @@
 
 import { useEffect, useRef } from 'react';
 
-import type { Lang } from '../lib/lang.ts';
+import { PUBLIC_LEGAL } from '@changuito/trust';
+
+import { inLang, type Lang } from '../lib/lang.ts';
 import { uiCopy } from '../lib/ui-copy.ts';
 import { useLang } from './LangProvider';
+import { LangToggle } from './LangToggle';
 
 import type { ChatSummary, OrderState } from './ShopProvider';
 import { useShop } from './ShopProvider';
@@ -83,24 +86,37 @@ export function HistoryRail({ open, onClose }: { open: boolean; onClose: () => v
           {copy.newChat}
         </button>
 
-        {chats.length === 0 ? (
-          <p className="rail-history-empty">{copy.empty}</p>
-        ) : (
-          <ul className="rail-history-list">
-            {chats.map((c) => (
-              <HistoryRow
-                key={c.id}
-                chat={c}
-                lang={lang}
-                active={c.id === shop?.activeChatId}
-                onOpen={() => {
-                  shop?.openChat(c.id);
-                  onClose();
-                }}
-              />
-            ))}
-          </ul>
-        )}
+        <div className="rail-history-body">
+          {chats.length === 0 ? (
+            <p className="rail-history-empty">{copy.empty}</p>
+          ) : (
+            <ul className="rail-history-list">
+              {chats.map((c) => (
+                <HistoryRow
+                  key={c.id}
+                  chat={c}
+                  lang={lang}
+                  active={c.id === shop?.activeChatId}
+                  onOpen={() => {
+                    shop?.openChat(c.id);
+                    onClose();
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <nav className="rail-history-tools" aria-label={copy.settingsAria}>
+          <a
+            className="rail-tool-link"
+            href={inLang(lang, PUBLIC_LEGAL.deletion)}
+            data-testid="delete-account"
+          >
+            {copy.deleteAccount}
+          </a>
+          <LangToggle />
+        </nav>
       </aside>
     </>
   );

@@ -9,19 +9,18 @@ import { useLang, useSetLang } from './LangProvider';
 /**
  * The way out of a language you do not read.
  *
- * It is in the footer with the copyright and the privacy link rather than
- * the masthead on purpose: the masthead is already two controls wide at
- * 360px next to a wordmark that shrinks, and a language switch is a thing
- * you look for once and then never again. The footer is where the "about
- * this site" furniture lives, which is what this is.
+ * It lives in the top-left menu (the history drawer on a narrow window, the
+ * left column on a wide one), not in the footer. The footer is one legal
+ * line, and a language switch is a thing you look for once and then never
+ * again, which is what the menu is for.
  *
  * ## The visible label is the destination's short code
  *
- * The footer row is one line, so the control shows **EN** when the page is
- * Spanish and **ES** when it is English — the language you would get, not the
- * one you are in. The accessible name starts with those same letters (so the
- * visible label is in the name) and then says the destination in full, in
- * that destination's language: "EN, Switch to English".
+ * The control shows **EN** when the page is Spanish and **ES** when it is
+ * English — the language you would get, not the one you are in. The
+ * accessible name starts with those same letters (so the visible label is in
+ * the name) and then says the destination in full, in that destination's
+ * language: "EN, Switch to English".
  *
  * `lang` on the element tells a screen reader to switch voice for that name.
  *
