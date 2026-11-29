@@ -5,6 +5,8 @@ import { applyPayBindings } from '../bindings.ts';
 
 const prevUrl = process.env.DATABASE_URL;
 const prevToken = process.env.SANDBOX_RAMP_TOKEN;
+const prevUser = process.env.POLLAR_EXTERNAL_USER_ID;
+const prevTreasury = process.env.TREASURY_SOLANA_SECRET;
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const;
 const originalConsole = new Map<(typeof consoleMethods)[number], (...args: unknown[]) => void>();
 let consoleCalls = 0;
@@ -24,6 +26,10 @@ afterEach(() => {
   else process.env.DATABASE_URL = prevUrl;
   if (prevToken === undefined) delete process.env.SANDBOX_RAMP_TOKEN;
   else process.env.SANDBOX_RAMP_TOKEN = prevToken;
+  if (prevUser === undefined) delete process.env.POLLAR_EXTERNAL_USER_ID;
+  else process.env.POLLAR_EXTERNAL_USER_ID = prevUser;
+  if (prevTreasury === undefined) delete process.env.TREASURY_SOLANA_SECRET;
+  else process.env.TREASURY_SOLANA_SECRET = prevTreasury;
   for (const method of consoleMethods) {
     const original = originalConsole.get(method);
     if (original) console[method] = original as (typeof console)[typeof method];
@@ -71,5 +77,23 @@ test('a missing, empty, or non-string token is not copied', () => {
   assert.equal(process.env.SANDBOX_RAMP_TOKEN, 'kept');
   applyPayBindings({ SANDBOX_RAMP_TOKEN: { token: 'ramp-secret' } });
   assert.equal(process.env.SANDBOX_RAMP_TOKEN, 'kept');
+  assert.equal(consoleCalls, 0);
+});
+
+test('the pollar user id and the treasury secret are copied and nothing is logged', () => {
+  delete process.env.POLLAR_EXTERNAL_USER_ID;
+  delete process.env.TREASURY_SOLANA_SECRET;
+  applyPayBindings({
+    POLLAR_EXTERNAL_USER_ID: 'ext-user',
+    TREASURY_SOLANA_SECRET: 'treasury-secret',
+  });
+  assert.equal(process.env.POLLAR_EXTERNAL_USER_ID, 'ext-user');
+  assert.equal(process.env.TREASURY_SOLANA_SECRET, 'treasury-secret');
+  assert.equal(consoleCalls, 0);
+  process.env.POLLAR_EXTERNAL_USER_ID = 'kept-user';
+  process.env.TREASURY_SOLANA_SECRET = 'kept-treasury';
+  applyPayBindings({ POLLAR_EXTERNAL_USER_ID: '   ', TREASURY_SOLANA_SECRET: '' });
+  assert.equal(process.env.POLLAR_EXTERNAL_USER_ID, 'kept-user');
+  assert.equal(process.env.TREASURY_SOLANA_SECRET, 'kept-treasury');
   assert.equal(consoleCalls, 0);
 });

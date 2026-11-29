@@ -1,10 +1,12 @@
-import type { OrderResult, PublicStatus, QuoteResult, Ramp, UnavailableReason } from './ramp.ts';
+import type { QuoteResult, Ramp, UnavailableReason } from './ramp.ts';
+import { rampMissingReason } from './ramp.ts';
 
 /** Public Unavailable sentence. The machine reason stays off this string. */
 export const UNAVAILABLE_COPY = 'The payment service is unavailable. Nothing was charged.';
 
-export const CONCEPT = "Pay a friend's supermarket cart";
-/** One sandbox order cannot buy more than this many USDC. */
+/** Agreed Spanish line on the ticket. The rest of the app stays in English. */
+export const CONCEPT = 'compra de supermercado para un amigo';
+/** One quote cannot send more than this many USDC. */
 export const USDC_CAP = 5;
 
 export type Row = {
@@ -14,6 +16,7 @@ export type Row = {
   concept: string;
   expires_at: string;
   ramp_order_id: string | null;
+  /** Signed treasury transaction after claim. Null on a fresh quote. Not an order link. */
   ramp_link: string | null;
   quoted_usdc: number | null;
   status: string;
@@ -21,9 +24,9 @@ export type Row = {
 
 export type Patch = {
   ramp_order_id: string;
-  ramp_link: string;
+  ramp_link: string | null;
   quoted_usdc: number;
-  status: PublicStatus;
+  status: string;
 };
 
 export type View =
@@ -35,12 +38,12 @@ export type View =
   | { kind: 'unavailable'; reason: UnavailableReason }
   | {
       kind: 'pay';
+      id: string;
       concept: string;
       amountArs: number;
       quotedUsdc: number;
-      link: string;
+      wallet: string;
       status: string;
-      orderId: string;
     };
 
 export type Opened = { view: View; patch: Patch | null };
@@ -48,13 +51,24 @@ export type Opened = { view: View; patch: Patch | null };
 /**
  * Decides what the payer sees. The amount and the wallet come from the row.
  * The query wallet has to match, so a rewritten link cannot pay a different address.
- * The stored concept is what the page shows.
+ * A quote that succeeds becomes a simulated ticket. Orders are never created.
  */
-export async function openFunding(row: Row | null, queryWallet: string, now: Date, ramp: Ramp): Promise<Opened> {
+export async function openFunding(
+  row: Row | null,
+  queryWallet: string,
+  now: Date,
+  ramp: Ramp | null,
+): Promise<Opened> {
   if (!row) return { view: { kind: 'missing' }, patch: null };
   if (!queryWallet || queryWallet !== row.wallet) return { view: { kind: 'mismatch' }, patch: null };
   if (row.ramp_order_id) return { view: payView(row), patch: null };
   if (now.getTime() > Date.parse(row.expires_at)) return { view: { kind: 'expired' }, patch: null };
+  if (!ramp) return { view: { kind: 'unavailable', reason: rampMissingReason() }, patch: null };
+
+  const routes = await ramp.routes();
+  if (!routes.ok) return { view: { kind: 'unavailable', reason: routes.reason }, patch: null };
+  const linked = await ramp.linkWallet(row.wallet);
+  if (!linked.ok) return { view: { kind: 'unavailable', reason: linked.reason }, patch: null };
 
   const quote: QuoteResult = await ramp.quote(row.amount_ars);
   if (!quote.ok) {
@@ -66,49 +80,45 @@ export async function openFunding(row: Row | null, queryWallet: string, now: Dat
   }
   if (quote.usdc > USDC_CAP) return { view: { kind: 'over_limit' }, patch: null };
 
-  const order: OrderResult = await ramp.createOrder({
-    amountArs: row.amount_ars,
-    wallet: row.wallet,
-    idempotencyKey: row.id,
-  });
-  if (!order.ok) return { view: { kind: 'unavailable', reason: order.reason }, patch: null };
-
   const patch: Patch = {
-    ramp_order_id: order.id,
-    ramp_link: order.link,
+    ramp_order_id: `sim-${row.id}`,
+    ramp_link: null,
     quoted_usdc: quote.usdc,
-    status: order.status,
+    status: 'quoted',
   };
   return {
     view: {
       kind: 'pay',
-      concept: row.concept,
+      id: row.id,
+      concept: CONCEPT,
       amountArs: row.amount_ars,
       quotedUsdc: quote.usdc,
-      link: order.link,
-      status: order.status,
-      orderId: order.id,
+      wallet: row.wallet,
+      status: 'quoted',
     },
     patch,
   };
 }
 
 function payView(row: Row): View {
-  if (!row.ramp_order_id || !row.ramp_link || row.quoted_usdc === null) {
+  if (!row.ramp_order_id || row.quoted_usdc === null) {
     return { kind: 'unavailable', reason: 'partial_row' };
   }
   return {
     kind: 'pay',
-    concept: row.concept,
+    id: row.id,
+    concept: CONCEPT,
     amountArs: row.amount_ars,
     quotedUsdc: row.quoted_usdc,
-    link: row.ramp_link,
+    wallet: row.wallet,
     status: row.status,
-    orderId: row.ramp_order_id,
   };
 }
 
 export function statusCopy(status: string): string {
+  if (status === 'paid') return '¡Listo! Ya podés cerrar esta página y volver a Changuito.';
+  if (status === 'transfer_signed') return 'Enviando USDC.';
+  if (status === 'quoted') return 'Esperando la transferencia.';
   if (status === 'completed') return 'The payment is in. You can close this window.';
   if (status === 'received') return 'Transfer received.';
   if (status === 'paying') return 'Sending USDC.';
