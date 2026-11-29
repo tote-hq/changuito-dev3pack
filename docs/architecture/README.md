@@ -29,7 +29,7 @@ flowchart TB
   end
 
   subgraph Solana["Solana devnet"]
-    Custody["Rust custody program<br/>lock / settle / refund<br/>solana-program 1.18, not Anchor<br/>program id pending"]
+    Custody["Rust custody program<br/>lock / settle / refund<br/>solana-program 1.18, not Anchor<br/>uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL"]
     USDC["Circle devnet USDC<br/>Mint 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"]
   end
 
@@ -58,7 +58,7 @@ Checked against the code in this repository, not against a guessed stack:
 - **Catalogue:** an MCP server for Argentine VTEX stores (Día, and Coto where wired).
 - **Models:** Anthropic Claude by default; OpenAI when `OPENAI_API_KEY` is set.
 - **Game:** served from the same shopper origin at `/game`, with a public Byte Arena manifest at [`/BYTE_GAME.md`](https://sol.changuito.me/BYTE_GAME.md).
-- **Solana devnet:** a custom Rust custody program (`programs/custody`, `solana-program` 1.18) with `lock`, `settle`, and `refund`. Circle devnet USDC mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`. The public **Program ID (devnet)** is still `<pending>` in the root README; the shopper worker reads it at runtime from `SOLANA_ESCROW_ID`.
+- **Solana devnet:** a custom Rust custody program (`programs/custody`, `solana-program` 1.18) with `lock`, `settle`, and `refund`. Circle devnet USDC mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`. The public **Program ID (devnet)** is [`uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL`](https://explorer.solana.com/address/uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL?cluster=devnet). The shopper worker reads it at runtime from `SOLANA_ESCROW_ID`.
 
 ## What this tree does not include
 
