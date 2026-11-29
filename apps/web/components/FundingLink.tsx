@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { fundWatchAfterCopy, fundWatchOnPoll, showFundingButton, type FundWatch } from '../lib/funding-link.ts';
+import { readSolanaUsdc } from '../lib/solana-usdc-read.ts';
 import { uiCopy } from '../lib/ui-copy.ts';
 import { useWallet } from '../lib/use-wallet.ts';
 import { useLang } from './LangProvider';
@@ -34,10 +35,8 @@ export function FundingLink({ centavos }: { centavos: number }) {
     if (!address || watch.phase !== 'watching') return;
     const baseline = watch.baseline;
     const timer = setInterval(() => {
-      void fetch(`/api/solana-balance?wallet=${encodeURIComponent(address)}`)
-        .then((res) => res.json())
-        .then((body: { usdc?: number | null }) => {
-          const usdc = typeof body.usdc === 'number' ? body.usdc : null;
+      void readSolanaUsdc(address)
+        .then((usdc) => {
           setWatch((current) => fundWatchOnPoll(current, usdc));
         })
         .catch(() => {});
@@ -60,10 +59,7 @@ export function FundingLink({ centavos }: { centavos: number }) {
       const json = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !json.url) throw new Error(json.error ?? 'link failed');
       await navigator.clipboard.writeText(json.url);
-      const balance = await fetch(`/api/solana-balance?wallet=${encodeURIComponent(address)}`)
-        .then((r) => r.json())
-        .then((body: { usdc?: number | null }) => (typeof body.usdc === 'number' ? body.usdc : null))
-        .catch(() => null);
+      const balance = await readSolanaUsdc(address).catch(() => null);
       const next = fundWatchAfterCopy(balance);
       setWatch(next);
       if (next.phase === 'watching') sessionStorage.setItem(`${BASELINE}:${address}`, String(next.baseline));

@@ -104,7 +104,9 @@ describe('widgetChrome', () => {
     assert.match(widget, /chrome\.faucetHref/);
     assert.match(widget, /chrome\.faucetTarget/);
     assert.match(widget, /chrome\.faucetRel/);
-    assert.match(widget, /chrome\.balanceUrl/);
+    assert.match(widget, /chrome\.kind === 'solana' \? chrome\.address : null/);
+    assert.match(widget, /readSolanaUsdc\(/);
+    assert.doesNotMatch(widget, /\/api\/solana-balance/);
     assert.match(widget, /data-testid="wallet-profile"/);
     assert.match(widget, /data-testid="wallet-fund"/);
     assert.match(widget, /useBalances\(address\)/);

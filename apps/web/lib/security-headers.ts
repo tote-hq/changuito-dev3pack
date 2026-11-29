@@ -31,8 +31,11 @@ import { GAME_PARENT_ORIGINS } from './game/host.ts';
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 const POLLAR_API = 'https://sdk.api.pollar.xyz';
 const POLLAR_ASSETS = 'https://pollar.xyz https://www.pollar.xyz';
-/** The public Solana devnet RPC the custody flow reads from the browser. */
-const SOLANA_RPC = 'https://api.devnet.solana.com';
+/**
+ * The public Solana devnet RPC. CSP `connect-src` and the browser USDC read
+ * share this URL. There is no second copy.
+ */
+export const SOLANA_RPC = 'https://api.devnet.solana.com';
 /**
  * Derived from lib/deployments.ts rather than listed, because the list and the
  * config drifting is a failure the browser reports as "fetch failed" from

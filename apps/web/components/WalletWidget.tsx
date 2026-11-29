@@ -7,6 +7,7 @@ import { CHUNK_UNITS } from '../lib/faucet-policy.ts';
 import { usdcAmount } from '../lib/faucet-copy.ts';
 import { balanceCopy, modeCopyFor, previewMasthead } from '../lib/mode-copy.ts';
 import { headerUsdcDisplay } from '../lib/funding-link.ts';
+import { readSolanaUsdc } from '../lib/solana-usdc-read.ts';
 import { modeBadgeIsReal } from '../lib/real-mode.ts';
 import { widgetChrome } from '../lib/solana-session.ts';
 import {
@@ -40,7 +41,8 @@ import { ReceiveModal } from './ReceiveModal';
  * The wallet's half of the top bar, read right to left: the profile avatar,
  * the balance, and Cargar USDC. A Stellar session loads testnet USDC through
  * the friendbot faucet. A Solana-only session links to Circle's faucet and
- * reads `/api/solana-balance`. That pubkey never goes to the Stellar faucet.
+ * reads Circle devnet USDC from the public Solana RPC. That pubkey never
+ * goes to the Stellar faucet.
  * Everything else that used to sit in the card here — the address, the mode,
  * Mis compras and the way out — lives in the profile's General tab
  * (ProfileModal.tsx).
@@ -65,7 +67,7 @@ export function WalletWidget() {
     preview: Boolean(preview),
   });
   const solanaUsdc = useSolanaHeaderBalance(
-    chrome.kind === 'solana' ? chrome.balanceUrl : null,
+    chrome.kind === 'solana' ? chrome.address : null,
     balanceCopy(lang).unavailable,
   );
   const profileAddress = chrome.kind === 'solana' ? chrome.address : address;
@@ -458,8 +460,8 @@ export function WalletWidget() {
   );
 }
 
-/** Circle devnet USDC for a Solana session. Zero prints 0.00. A failed read is not a silent dash. */
-function useSolanaHeaderBalance(url: string | null, unavailable: string): {
+/** Circle devnet USDC for a Solana session, read from the public RPC. Zero prints 0.00. A failed read is a dash plus the unavailable line. */
+function useSolanaHeaderBalance(wallet: string | null, unavailable: string): {
   text: string;
   loading: boolean;
   error: string | null;
@@ -469,26 +471,24 @@ function useSolanaHeaderBalance(url: string | null, unavailable: string): {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!url) {
+    if (!wallet) {
       setText('-');
       setError(null);
       setLoading(false);
       return;
     }
     let cancelled = false;
+    const apply = (usdc: unknown) => {
+      if (cancelled) return;
+      const shown = headerUsdcDisplay(usdc);
+      setText(shown.text);
+      setError(shown.unavailable ? unavailable : null);
+    };
     const read = (quiet: boolean) => {
       if (!quiet) setLoading(true);
-      void fetch(url)
-        .then(async (res) => {
-          const json = (await res.json().catch(() => null)) as { usdc?: unknown } | null;
-          if (cancelled) return;
-          const shown = headerUsdcDisplay(res.ok && json ? json.usdc : null);
-          setText(shown.text);
-          setError(shown.unavailable ? unavailable : null);
-        })
-        .catch(() => {
-          if (!cancelled) setError(unavailable);
-        })
+      void readSolanaUsdc(wallet)
+        .then(apply)
+        .catch(() => apply(null))
         .finally(() => {
           if (!cancelled && !quiet) setLoading(false);
         });
@@ -506,7 +506,7 @@ function useSolanaHeaderBalance(url: string | null, unavailable: string): {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [url, unavailable]);
+  }, [wallet, unavailable]);
 
   return { text, loading, error };
 }
