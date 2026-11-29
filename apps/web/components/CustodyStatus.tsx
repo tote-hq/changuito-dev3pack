@@ -5,9 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Cart } from '@changuito/mcp/types';
 
 import { cotoPayHeld, custodyLine, custodyLineText, devnetExplorerUrl, EXPLORER_COPY, LOCK_BUTTON_COPY, showCustodyLock, type CustodyStatus as CustodyRowStatus, type ShopChain } from '../lib/custody.ts';
-import { solLamports } from '../lib/custody-rpc.ts';
 import { inLang } from '../lib/lang.ts';
-import { readSolanaUsdcBase, SOLANA_RPC } from '../lib/solana-usdc-read.ts';
+import { readSolanaLamports, readSolanaUsdcBase } from '../lib/solana-usdc-read.ts';
 import { useWallet } from '../lib/use-wallet.ts';
 import { useLang } from './LangProvider';
 
@@ -23,6 +22,63 @@ interface CustodyView {
   programId: string | null;
 }
 
+type ViewListener = (view: CustodyView | null) => void;
+
+interface ViewRoom {
+  cartId: string;
+  solana: string;
+  centavos: number;
+  listeners: Set<ViewListener>;
+  timer: ReturnType<typeof setInterval> | null;
+  latest: CustodyView | null | undefined;
+  onVisible: (() => void) | null;
+  stopped: boolean;
+}
+
+/** One poll per cart and wallet. The card and the rail used to each run an 8s loop. */
+const viewRooms = new Map<string, ViewRoom>();
+
+function viewRoomKey(cartId: string, solana: string): string {
+  return `${cartId}\n${solana}`;
+}
+
+function publishView(room: ViewRoom, view: CustodyView | null) {
+  room.latest = view;
+  for (const listener of room.listeners) listener(view);
+}
+
+async function loadViewRoom(room: ViewRoom) {
+  if (room.stopped) return;
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  const query = new URLSearchParams({ cartId: room.cartId, centavos: String(room.centavos) });
+  if (room.solana) query.set('wallet', room.solana);
+  try {
+    const res = await fetch(`/api/custody/view?${query}`, { credentials: 'same-origin', cache: 'no-store' });
+    const body = (await res.json()) as CustodyView;
+    if (!res.ok || room.stopped) return;
+    let usdcBase: string | null = null;
+    let lamports: number | null = null;
+    if (room.solana && body.chain === 'solana') {
+      const base = await readSolanaUsdcBase(room.solana);
+      usdcBase = base === null ? null : base.toString();
+      lamports = await readSolanaLamports(room.solana);
+    }
+    if (room.stopped) return;
+    publishView(room, { ...body, usdcBase, solLamports: lamports, programId: body.programId ?? null });
+  } catch {
+    if (!room.stopped) publishView(room, null);
+  }
+}
+
+function releaseViewRoom(room: ViewRoom, listener: ViewListener) {
+  room.listeners.delete(listener);
+  if (room.listeners.size > 0) return;
+  room.stopped = true;
+  if (room.timer) clearInterval(room.timer);
+  if (room.onVisible && typeof document !== 'undefined') document.removeEventListener('visibilitychange', room.onVisible);
+  viewRooms.delete(viewRoomKey(room.cartId, room.solana));
+}
+
 export function useCustodyView(cart: Cart | null): CustodyView | null {
   const wallet = useWallet();
   const cartId = cart?.retailer === 'coto' ? cart.cartId : '';
@@ -35,32 +91,38 @@ export function useCustodyView(cart: Cart | null): CustodyView | null {
       setView(null);
       return;
     }
-    let stop = false;
-    const load = async () => {
-      const query = new URLSearchParams({ cartId, centavos: String(centavos) });
-      if (solana) query.set('wallet', solana);
-      try {
-        const res = await fetch(`/api/custody/view?${query}`, { credentials: 'same-origin', cache: 'no-store' });
-        const body = (await res.json()) as CustodyView;
-        if (!res.ok || stop) return;
-        let usdcBase: string | null = null;
-        let lamports: number | null = null;
-        if (solana && body.chain === 'solana') {
-          const base = await readSolanaUsdcBase(solana);
-          usdcBase = base === null ? null : base.toString();
-          lamports = await solLamports(SOLANA_RPC, solana);
-        }
-        if (!stop) setView({ ...body, usdcBase, solLamports: lamports, programId: body.programId ?? null });
-      } catch {
-        if (!stop) setView(null);
-      }
-    };
-    void load();
-    const timer = setInterval(() => void load(), 8000);
-    return () => {
-      stop = true;
-      clearInterval(timer);
-    };
+    const key = viewRoomKey(cartId, solana);
+    let room = viewRooms.get(key);
+    const created = !room;
+    if (!room) {
+      room = {
+        cartId,
+        solana,
+        centavos,
+        listeners: new Set(),
+        timer: null,
+        latest: undefined,
+        onVisible: null,
+        stopped: false,
+      };
+      viewRooms.set(key, room);
+    } else {
+      room.centavos = centavos;
+      room.stopped = false;
+    }
+    const current = room;
+    const onView: ViewListener = (next) => setView(next);
+    current.listeners.add(onView);
+    if (current.latest !== undefined) onView(current.latest);
+    if (created) {
+      void loadViewRoom(current);
+      current.timer = setInterval(() => void loadViewRoom(current), 8000);
+      current.onVisible = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') void loadViewRoom(current);
+      };
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', current.onVisible);
+    }
+    return () => releaseViewRoom(current, onView);
   }, [cartId, centavos, solana]);
 
   return cartId ? view : null;
