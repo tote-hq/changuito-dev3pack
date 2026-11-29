@@ -40,10 +40,16 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   return true;
 }
 
-function transferChecked(tx: string): { keys: Uint8Array[]; data: Uint8Array; accounts: number[] } {
+function messageOf(tx: string): { wire: Uint8Array; message: Uint8Array } {
   const wire = Uint8Array.from(Buffer.from(tx, 'base64'));
-  assert.equal(wire[0], 1);
-  const message = wire.subarray(65);
+  const sigs = readCompact(wire, 0);
+  return { wire, message: wire.subarray(sigs.next + 64 * sigs.value) };
+}
+
+function transferChecked(tx: string): { keys: Uint8Array[]; data: Uint8Array; accounts: number[] } {
+  const opened = messageOf(tx);
+  assert.equal(opened.wire[0], 2);
+  const message = opened.message;
   assert.equal(message[0], 0x80);
   let offset = 4;
   const keyCount = readCompact(message, offset);
@@ -80,17 +86,19 @@ test('a generated treasury signs TransferChecked for the quoted amount', () => {
   const usdc = 1.25;
   const blockhash = new Uint8Array(32);
   blockhash[0] = 7;
+  const payer = keypair();
   const tx = buildTreasuryTransfer({
     secret: treasury.secret,
     destination: shopper.address,
     usdc,
     blockhash,
+    payer: payer.address,
+    id: 'funding-id',
     expectedTreasury: treasury.address,
   });
-  const wire = Buffer.from(tx, 'base64');
-  const signature = wire.subarray(1, 65);
-  const message = wire.subarray(65);
-  assert.equal(verify(null, message, treasury.publicKey, signature), true);
+  const opened = messageOf(tx);
+  const signature = opened.wire.subarray(1, 65);
+  assert.equal(verify(null, opened.message, treasury.publicKey, signature), true);
 
   const parsed = transferChecked(tx);
   const amount = Buffer.from(parsed.data.buffer, parsed.data.byteOffset + 1, 8).readBigUInt64LE(0);
@@ -118,10 +126,42 @@ test('a secret that is not the expected treasury is refused', () => {
         destination: shopper.address,
         usdc: 1,
         blockhash: new Uint8Array(32),
+        payer: shopper.address,
+        id: 'funding-id',
         expectedTreasury: TREASURY,
       }),
     /wrong_treasury/,
   );
+});
+
+test('the payer is required signer 1 and that signature slot stays empty', () => {
+  const treasury = keypair();
+  const payer = keypair();
+  const shopper = keypair();
+  const tx = buildTreasuryTransfer({
+    secret: treasury.secret,
+    destination: shopper.address,
+    usdc: 1,
+    blockhash: new Uint8Array(32),
+    payer: payer.address,
+    id: 'funding-id',
+    expectedTreasury: treasury.address,
+  });
+  const opened = messageOf(tx);
+  assert.equal(opened.wire[0], 2);
+  assert.equal(opened.message[0], 0x80);
+  assert.equal(opened.message[1], 2);
+  assert.equal(opened.message[2], 1);
+  const sig0 = opened.wire.subarray(1, 65);
+  const sig1 = opened.wire.subarray(65, 129);
+  assert.equal(sig0.some((byte) => byte !== 0), true);
+  assert.equal(sig1.every((byte) => byte === 0), true);
+  let offset = 4;
+  const keyCount = readCompact(opened.message, offset);
+  offset = keyCount.next;
+  offset += 32;
+  const key1 = opened.message.slice(offset, offset + 32);
+  assert.equal(base58Encode(key1), payer.address);
 });
 
 test('more than 5 USDC is refused', () => {
@@ -134,6 +174,8 @@ test('more than 5 USDC is refused', () => {
         destination: shopper.address,
         usdc: 5.01,
         blockhash: new Uint8Array(32),
+        payer: shopper.address,
+        id: 'funding-id',
         expectedTreasury: treasury.address,
       }),
     /over_limit/,

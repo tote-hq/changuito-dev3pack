@@ -13,6 +13,7 @@ export const TREASURY = '9TNtBk4RL2dmYdffqfudhLGc1DEtnHc8nmw7yWcD2ctc';
 
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 const SYSTEM_PROGRAM = new Uint8Array(32);
 const USDC_DECIMALS = 6;
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -24,6 +25,10 @@ export function buildTreasuryTransfer(input: {
   destination: string;
   usdc: number;
   blockhash: string | Uint8Array;
+  /** Payer public key. Readonly signer. The treasury stays the fee payer. */
+  payer: string;
+  /** Funding id written into the Memo instruction. */
+  id: string;
   /** Public key the secret must match. Production omits this and uses TREASURY. */
   expectedTreasury?: string;
 }): string {
@@ -36,26 +41,41 @@ export function buildTreasuryTransfer(input: {
   if (input.usdc > USDC_CAP) throw new Error('over_limit');
 
   const treasury = signer;
+  const payer = mustKey(input.payer);
   const destination = mustKey(input.destination);
   const mint = mustKey(USDC_MINT);
   const tokenProgram = mustKey(TOKEN_PROGRAM);
   const ataProgram = mustKey(ATA_PROGRAM);
+  const memoProgram = mustKey(MEMO_PROGRAM);
   const treasuryAta = ataAddress(treasury, mint);
   const destinationAta = ataAddress(destination, mint);
   const amount = usdcAtoms(input.usdc);
 
-  // Writable signer, then writable accounts, then readonly accounts.
-  const keys = [treasury, treasuryAta, destinationAta, destination, mint, SYSTEM_PROGRAM, tokenProgram, ataProgram];
+  // Writable signer, readonly signer, writable accounts, then readonly accounts.
+  // The treasury is the fee payer, so the payer needs no SOL.
+  const keys = [
+    treasury,
+    payer,
+    treasuryAta,
+    destinationAta,
+    destination,
+    mint,
+    SYSTEM_PROGRAM,
+    tokenProgram,
+    ataProgram,
+    memoProgram,
+  ];
   const message = compileV0({
-    header: { signers: 1, readonlySigned: 0, readonlyUnsigned: 5 },
+    header: { signers: 2, readonlySigned: 1, readonlyUnsigned: 6 },
     keys,
     recentBlockhash: blockhashBytes(input.blockhash),
     instructions: [
-      { programIndex: 7, accounts: [0, 2, 3, 4, 5, 6], data: Uint8Array.of(1) },
-      { programIndex: 6, accounts: [1, 4, 2, 0], data: transferCheckedData(amount) },
+      { programIndex: 8, accounts: [0, 3, 4, 5, 6, 7], data: Uint8Array.of(1) },
+      { programIndex: 7, accounts: [2, 5, 3, 0], data: transferCheckedData(amount) },
+      { programIndex: 9, accounts: [1], data: new TextEncoder().encode(input.id) },
     ],
   });
-  const unsigned = Buffer.from(wireTransaction(message, 1)).toString('base64');
+  const unsigned = Buffer.from(wireTransaction(message, 2)).toString('base64');
   return attachSignature(unsigned, signMessage(message, raw));
 }
 

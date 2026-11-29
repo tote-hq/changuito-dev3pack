@@ -3,11 +3,14 @@ import { bindings, defineConfig, defineWorker } from 'cf/config';
 // Which Postgres this Worker reaches is a decision, not a default. No id, no
 // binding, and the id is never written into this file. Secrets stay on the
 // dashboard. This file declares ASSETS, NODE_ENV, Hyperdrive, and the secret
-// names SANDBOX_RAMP_TOKEN and TREASURY_SOLANA_SECRET with no values. A deploy
-// that omits a secret name drops the dashboard secret. The value is never
-// written here. POLLAR_EXTERNAL_USER_ID is plain text the operator sets in
-// the dashboard. This file does not hold that id.
+// names SANDBOX_RAMP_TOKEN, TREASURY_SOLANA_SECRET, and POLLAR_EXTERNAL_USER_ID
+// with no values. A deploy that omits any of those secret names drops the
+// dashboard secret. The value is never written here.
 const hyperdriveId = process.env.CHG_HYPERDRIVE_ID?.trim();
+// Publishable Pollar key, the same name apps/web reads. Present only for the
+// machine that builds. A missing key stays off this file so a deploy does not
+// wipe a dashboard value, and the key itself is never a secret written here.
+const pollarPublishableKey = process.env.NEXT_PUBLIC_POLLAR_API_KEY?.trim();
 
 export default defineConfig({
   worker: defineWorker({
@@ -38,6 +41,8 @@ export default defineConfig({
       // and no treasury key is written here.
       SANDBOX_RAMP_TOKEN: bindings.secret(),
       TREASURY_SOLANA_SECRET: bindings.secret(),
+      POLLAR_EXTERNAL_USER_ID: bindings.secret(),
+      ...(pollarPublishableKey ? { NEXT_PUBLIC_POLLAR_API_KEY: bindings.text(pollarPublishableKey) } : {}),
       ...(hyperdriveId ? { HYPERDRIVE: bindings.hyperdrive({ id: hyperdriveId }) } : {}),
     },
   }),

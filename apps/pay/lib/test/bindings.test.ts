@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { applyPayBindings } from '../bindings.ts';
@@ -34,6 +35,16 @@ afterEach(() => {
     const original = originalConsole.get(method);
     if (original) console[method] = original as (typeof console)[typeof method];
   }
+});
+
+test('cloudflare.config.ts declares the three secret names', () => {
+  const source = readFileSync(new URL('../../cloudflare.config.ts', import.meta.url), 'utf8');
+  assert.match(source, /SANDBOX_RAMP_TOKEN:\s*bindings\.secret\(\)/);
+  assert.match(source, /TREASURY_SOLANA_SECRET:\s*bindings\.secret\(\)/);
+  assert.match(source, /POLLAR_EXTERNAL_USER_ID:\s*bindings\.secret\(\)/);
+  delete process.env.POLLAR_EXTERNAL_USER_ID;
+  applyPayBindings({ POLLAR_EXTERNAL_USER_ID: 'x' });
+  assert.equal(process.env.POLLAR_EXTERNAL_USER_ID, 'x');
 });
 
 test('a connection string is copied onto DATABASE_URL', () => {

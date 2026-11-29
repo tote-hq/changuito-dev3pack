@@ -1,9 +1,11 @@
 'use client';
 
+import { usePollar } from '@pollar/react';
 import { useEffect, useState } from 'react';
 
 import { fakeQrModules } from '../../../lib/fake-qr.ts';
 import { statusCopy } from '../../../lib/funding.ts';
+import { canSignSolanaFrom, signSolanaTransactionWith, type SolanaSignClient } from '../../../lib/pollar-sign.ts';
 import { usdcFromRpc, usdcRose } from '../../../lib/usdc-rpc.ts';
 
 const RPC = 'https://api.devnet.solana.com';
@@ -25,13 +27,19 @@ export function Ticket({
   wallet: string;
   status: string;
 }) {
+  const { isAuthenticated, openLoginModal, getClient, wallets } = usePollar();
+  const client = getClient() as SolanaSignClient;
+  const payer = solanaAddress(wallets);
+  const canSign = canSignSolanaFrom(client);
+  const ready = (isAuthenticated || Boolean(payer)) && canSign && Boolean(payer);
   const [done, setDone] = useState(status === 'paid');
   const [line, setLine] = useState<string | null>(status === 'transfer_signed' ? statusCopy('transfer_signed') : null);
   const [busy, setBusy] = useState(status === 'transfer_signed');
   const modules = fakeQrModules(id);
 
   useEffect(() => {
-    if (status !== 'transfer_signed' || done) return;
+    if (status !== 'transfer_signed' || done || !ready || !payer) return;
+    const payerAddress = payer;
     const signal = { cancelled: false };
     void run(signal);
     return () => {
@@ -39,68 +47,79 @@ export function Ticket({
     };
 
     async function run(flag: { cancelled: boolean }) {
-      const before = rememberedBefore(id) ?? (await readUsdc(wallet));
-      if (flag.cancelled) return;
+      try {
+        const before = rememberedBefore(id) ?? (await readUsdc(wallet));
+        if (flag.cancelled) return;
+        if (before === null) {
+          setBusy(false);
+          setLine(RETRY);
+          return;
+        }
+        rememberBefore(id, before);
+        const tx = await storedTx(id, wallet, payerAddress);
+        if (flag.cancelled) return;
+        if (tx) await sendTx(await signSolanaTransactionWith(client, tx));
+        const rose = await pollRise(flag, wallet, before, quotedUsdc);
+        if (flag.cancelled) return;
+        setBusy(false);
+        if (rose) setDone(true);
+        else setLine(RETRY);
+      } catch {
+        if (flag.cancelled) return;
+        setBusy(false);
+        setLine(RETRY);
+      }
+    }
+  }, [client, done, id, payer, quotedUsdc, ready, status, wallet]);
+
+  async function onPaid() {
+    if (busy || done || !ready || !payer) return;
+    setBusy(true);
+    setLine(statusCopy('transfer_signed'));
+    try {
+      const before = await readUsdc(wallet);
       if (before === null) {
         setBusy(false);
         setLine(RETRY);
         return;
       }
       rememberBefore(id, before);
-      const tx = await storedTx(id, wallet);
-      if (flag.cancelled) return;
-      if (tx) await sendTx(tx);
-      const rose = await pollRise(flag, wallet, before, quotedUsdc);
-      if (flag.cancelled) return;
+      const blockhash = await latestBlockhash();
+      if (!blockhash) {
+        setBusy(false);
+        setLine(RETRY);
+        return;
+      }
+      const res = await fetch('/api/treasury-transfer', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id, wallet, blockhash, payer }),
+      }).catch(() => null);
+      const payload = res ? await res.json().catch(() => null) : null;
+      const tx = payload && typeof payload === 'object' && typeof (payload as { tx?: unknown }).tx === 'string'
+        ? (payload as { tx: string }).tx
+        : '';
+      if (!res || !res.ok || !tx) {
+        setBusy(false);
+        setLine(RETRY);
+        return;
+      }
+      const sent = await sendTx(await signSolanaTransactionWith(client, tx));
+      if (!sent) {
+        const after = await readUsdc(wallet);
+        setBusy(false);
+        if (usdcRose(before, after, quotedUsdc)) setDone(true);
+        else setLine(RETRY);
+        return;
+      }
+      const rose = await pollRise({ cancelled: false }, wallet, before, quotedUsdc);
       setBusy(false);
       if (rose) setDone(true);
       else setLine(RETRY);
-    }
-  }, [done, id, quotedUsdc, status, wallet]);
-
-  async function onPaid() {
-    if (busy || done) return;
-    setBusy(true);
-    setLine(statusCopy('transfer_signed'));
-    const before = await readUsdc(wallet);
-    if (before === null) {
+    } catch {
       setBusy(false);
       setLine(RETRY);
-      return;
     }
-    rememberBefore(id, before);
-    const blockhash = await latestBlockhash();
-    if (!blockhash) {
-      setBusy(false);
-      setLine(RETRY);
-      return;
-    }
-    const res = await fetch('/api/treasury-transfer', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id, wallet, blockhash }),
-    }).catch(() => null);
-    const payload = res ? await res.json().catch(() => null) : null;
-    const tx = payload && typeof payload === 'object' && typeof (payload as { tx?: unknown }).tx === 'string'
-      ? (payload as { tx: string }).tx
-      : '';
-    if (!res || !res.ok || !tx) {
-      setBusy(false);
-      setLine(RETRY);
-      return;
-    }
-    const sent = await sendTx(tx);
-    if (!sent) {
-      const after = await readUsdc(wallet);
-      setBusy(false);
-      if (usdcRose(before, after, quotedUsdc)) setDone(true);
-      else setLine(RETRY);
-      return;
-    }
-    const rose = await pollRise({ cancelled: false }, wallet, before, quotedUsdc);
-    setBusy(false);
-    if (rose) setDone(true);
-    else setLine(RETRY);
   }
 
   const cells = [];
@@ -124,13 +143,27 @@ export function Ticket({
       <p className="ticket-wallet">{wallet}</p>
       {done ? <p data-testid="ticket-done">{statusCopy('paid')}</p> : null}
       {!done && line ? <p data-testid="ticket-line">{line}</p> : null}
+      {!done && !ready ? (
+        <button type="button" className="pay-link" data-testid="connect-wallet" onClick={() => openLoginModal()}>
+          Conectá tu wallet
+        </button>
+      ) : null}
       {!done ? (
-        <button type="button" className="pay-link" data-testid="ya-pague" disabled={busy} onClick={() => void onPaid()}>
+        <button type="button" className="pay-link" data-testid="ya-pague" disabled={busy || !ready} onClick={() => void onPaid()}>
           Ya Pague en el QR
         </button>
       ) : null}
     </section>
   );
+}
+
+function solanaAddress(wallets: readonly { chain?: string | null; address?: string | null }[]): string | null {
+  for (const item of wallets) {
+    if (item.chain !== 'SOLANA') continue;
+    const address = typeof item.address === 'string' ? item.address.trim() : '';
+    if (address) return address;
+  }
+  return null;
 }
 
 async function rpc(method: string, params: unknown[]): Promise<unknown> {
@@ -160,13 +193,13 @@ async function sendTx(tx: string): Promise<boolean> {
   return typeof (body as { result?: unknown }).result === 'string';
 }
 
-async function storedTx(id: string, wallet: string): Promise<string | null> {
+async function storedTx(id: string, wallet: string, payer: string): Promise<string | null> {
   const blockhash = await latestBlockhash();
   if (!blockhash) return null;
   const res = await fetch('/api/treasury-transfer', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ id, wallet, blockhash }),
+    body: JSON.stringify({ id, wallet, blockhash, payer }),
   }).catch(() => null);
   if (!res || !res.ok) return null;
   const payload = await res.json().catch(() => null);

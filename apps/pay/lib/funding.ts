@@ -9,6 +9,18 @@ export const CONCEPT = 'compra de supermercado para un amigo';
 /** One quote cannot send more than this many USDC. */
 export const USDC_CAP = 5;
 
+/**
+ * Demo-only ARS per USDC used when Pollar cannot quote.
+ * It never creates an order.
+ */
+export const DEMO_ARS_PER_USDC = 1500;
+
+/** `amountArs / DEMO_ARS_PER_USDC`, floored to 6 decimals. No order is created. */
+export function fallbackUsdc(amountArs: number): number {
+  const raw = amountArs / DEMO_ARS_PER_USDC;
+  return Math.floor(raw * 1_000_000) / 1_000_000;
+}
+
 export type Row = {
   id: string;
   wallet: string;
@@ -63,12 +75,12 @@ export async function openFunding(
   if (!queryWallet || queryWallet !== row.wallet) return { view: { kind: 'mismatch' }, patch: null };
   if (row.ramp_order_id) return { view: payView(row), patch: null };
   if (now.getTime() > Date.parse(row.expires_at)) return { view: { kind: 'expired' }, patch: null };
-  if (!ramp) return { view: { kind: 'unavailable', reason: rampMissingReason() }, patch: null };
+  if (!ramp) return quoteFallback(row, rampMissingReason());
 
   const routes = await ramp.routes();
-  if (!routes.ok) return { view: { kind: 'unavailable', reason: routes.reason }, patch: null };
+  if (!routes.ok) return quoteFallback(row, routes.reason);
   const linked = await ramp.linkWallet(row.wallet);
-  if (!linked.ok) return { view: { kind: 'unavailable', reason: linked.reason }, patch: null };
+  if (!linked.ok) return quoteFallback(row, linked.reason);
 
   const quote: QuoteResult = await ramp.quote(row.amount_ars);
   if (!quote.ok) {
@@ -76,14 +88,26 @@ export async function openFunding(
       return { view: { kind: 'over_limit' }, patch: null };
     }
     if (quote.reason === 'too_small') return { view: { kind: 'under_minimum' }, patch: null };
+    if (quote.reason === 'bad_amount' || quote.reason.startsWith('ramp_error:')) {
+      return quoteFallback(row, quote.reason);
+    }
     return { view: { kind: 'unavailable', reason: quote.reason }, patch: null };
   }
-  if (quote.usdc > USDC_CAP) return { view: { kind: 'over_limit' }, patch: null };
+  return ticketFromUsdc(row, quote.usdc);
+}
 
+/** Reason code only. Never the token, the user id, the wallet, or the treasury key. */
+function quoteFallback(row: Row, reason: string): Opened {
+  console.warn(`pay.quote_fallback reason=${reason}`);
+  return ticketFromUsdc(row, fallbackUsdc(row.amount_ars));
+}
+
+function ticketFromUsdc(row: Row, usdc: number): Opened {
+  if (usdc > USDC_CAP) return { view: { kind: 'over_limit' }, patch: null };
   const patch: Patch = {
     ramp_order_id: `sim-${row.id}`,
     ramp_link: null,
-    quoted_usdc: quote.usdc,
+    quoted_usdc: usdc,
     status: 'quoted',
   };
   return {
@@ -92,7 +116,7 @@ export async function openFunding(
       id: row.id,
       concept: CONCEPT,
       amountArs: row.amount_ars,
-      quotedUsdc: quote.usdc,
+      quotedUsdc: usdc,
       wallet: row.wallet,
       status: 'quoted',
     },
