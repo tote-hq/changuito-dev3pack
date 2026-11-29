@@ -1,0 +1,106 @@
+name: CI full test suite
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-full-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (${{ matrix.workspace }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: ["@changuito/mcp", "@changuito/trust", "@changuito/web", "@changuito/landing", "@changuito/pay"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Test
+        run: npm test -w "${{ matrix.workspace }}"
+
+  typecheck-build:
+    name: Typecheck and build (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ["apps/web", "apps/pay"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build MCP package (web depends on it)
+        run: npx tsc -p packages/mcp
+      - name: Typecheck
+        run: npm run typecheck -w ./${{ matrix.app }}
+      - name: Build
+        if: always()
+        run: npm run build -w ./${{ matrix.app }}
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  custody-program:
+    name: Solana custody program (cargo test, local only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: programs/custody
+      - name: cargo test (no deploy, no network)
+        run: cargo test --manifest-path programs/custody/Cargo.toml --locked
+
+  stellar-contracts:
+    name: Stellar contracts (cargo test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+      - name: cargo test
+        run: cargo test --manifest-path contracts/Cargo.toml --locked
+
+  e2e-checkout:
+    name: Integration (Playwright checkout project, local next dev)
+    runs-on: ubuntu-24.04  # Playwright 1.55 does not support ubuntu-latest (26.04) yet
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -p packages/mcp
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright (checkout project only, runs against localhost)
+        run: npx playwright test --project=checkout
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
