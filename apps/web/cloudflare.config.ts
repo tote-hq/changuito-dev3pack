@@ -38,6 +38,18 @@ const rpcUrls = {
   STELLAR_RPC_URL_MAINNET: bindings.text("https://mainnet.sorobanrpc.com"),
 };
 
+// Solana custody on devnet. Public values only: the program is the one in the
+// README, the RPC is the public devnet endpoint, and the rate is ARS per USDC as
+// the Pollar sandbox ramp quotes it (GET /api/ramp/v1/info). Declared here for
+// the same reason as the ids above: a strict deploy deletes dashboard variables
+// this file leaves out. SOLANA_RESOLVER_SECRET is a secret and stays on the
+// dashboard.
+const solanaCustody = {
+  SOLANA_ESCROW_ID: bindings.text("uzandcgMEK3KZUVFchPw7FUwJNyeh7Ae9Law9sxoncL"),
+  SOLANA_RPC_URL: bindings.text("https://api.devnet.solana.com"),
+  USDC_ARS_RATE: bindings.text("1450"),
+};
+
 // Coto real checkout is on for this Worker. A plain var the config omits makes
 // the strict deploy abort, the same way an unpinned contract id does. The
 // admin session key is a secret and stays on the dashboard: a plain copy of
@@ -85,7 +97,6 @@ export default defineConfig({
     workersDev: true,
     previewUrls: false,
     // Refunds a vault that is still Locked 15 minutes after the lock.
-    // SOLANA_ESCROW_ID, SOLANA_RPC_URL and USDC_ARS_RATE stay off this file.
     triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })],
     env: {
       ASSETS: bindings.assets(),
@@ -97,6 +108,7 @@ export default defineConfig({
       ...(hyperdriveId ? { HYPERDRIVE: bindings.hyperdrive({ id: hyperdriveId }) } : {}),
       ...contractIds,
       ...rpcUrls,
+      ...solanaCustody,
       ...cotoReal,
       ...rateLimits,
       ...publicEnv,
