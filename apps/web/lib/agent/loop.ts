@@ -9,20 +9,19 @@ import type { ChatImage } from '../chat-image.ts';
 import { chatDualCheckoutDemoEnabled, chainFlags, chatDualCompareEnabled, getRetailerSearch } from '../config.ts';
 import { cartChangeBlocked, lockedCartMessage, selectedChain, type CustodyStatus } from '../custody.ts';
 import { reissueRefundedCart, statusForCart } from '../custody-db.ts';
-import type { Product } from '@changuito/mcp/types';
-
 import type { UiEvent } from '../protocol';
 import { autoCompare } from './auto-compare';
 import { syncRailCart } from './cart-sync';
 import { earlyCityAsk, earlyLocationAsk, transcriptHasPostal } from './early-ask';
-import { changuitoPrompt, payBanner, stateBanner } from './prompt';
+import { addToCartDescription, changuitoPrompt, payBanner, stateBanner } from './prompt';
 import { classifyTopic, offTopicRefusal } from './topic-guard.ts';
 import { anthropicProvider } from './providers/anthropic';
 import { openaiProvider } from './providers/openai';
 import type { HopResult } from './providers/types';
 import { freezeAllowed, freezeCotoReal } from '../checkout/coto-real.ts';
 import { isBuildCartMessage } from '../retailer-choice.ts';
-import { beginChainSearch, beginDualSearch, chainChoiceOn, dualCheckoutStamp, searchMode } from './search-compare';
+import { dispatchAgentTool } from './tool-dispatch';
+import { autoCompareOn, chainChoiceOn, dualCheckoutStamp, productSearchPlan, searchMode } from './search-compare';
 import {
   autoRenderCart,
   cartWriteNeedsChoice,
@@ -147,12 +146,6 @@ function assistantBeforeLatestUser(messages: Anthropic.MessageParam[]): string {
   return '';
 }
 
-function productsOf(structured: unknown): Product[] {
-  if (!structured || typeof structured !== 'object') return [];
-  const products = (structured as { products?: Product[] }).products;
-  return Array.isArray(products) ? products : [];
-}
-
 function skuIdsOf(input: unknown): string[] {
   const items = (input as { items?: Array<{ sku_id?: unknown }> } | null)?.items;
   if (!Array.isArray(items)) return [];
@@ -181,6 +174,16 @@ function toolError(id: string, message: string): Anthropic.ToolResultBlockParam 
   return { type: 'tool_result', tool_use_id: id, content: message, is_error: true };
 }
 
+function toolsForHop(tools: Anthropic.Tool[], choice: boolean, diaOn: boolean): Anthropic.Tool[] {
+  const listed = choice ? tools : tools.filter((tool) => tool.name !== 'choose_retailer');
+  if (diaOn) return listed;
+  return listed.map((tool) =>
+    tool.name === 'add_to_cart'
+      ? { ...tool, description: addToCartDescription(tool.description ?? '', false) }
+      : tool,
+  );
+}
+
 /**
  * Cart writes the loop refuses before they reach a store. A refusal is an
  * error result, so the model reads it and the basket is unchanged.
@@ -194,6 +197,8 @@ function refusedCartCall(
     priorAssistant: string;
     cache: RenderCache;
     owner: string | null;
+    /** Día search is off, so this add is steered to Coto and is not a foreign Día line. */
+    allowCotoAdd?: boolean;
   },
 ): Anthropic.ToolResultBlockParam | undefined {
   if (use.name === 'choose_retailer') {
@@ -216,6 +221,7 @@ function refusedCartCall(
     return undefined;
   }
   if (use.name !== 'add_to_cart') return undefined;
+  if (ctx.allowCotoAdd && ctx.order !== 'coto') return undefined;
   if (cartWriteNeedsChoice(ctx.dual, ctx.order)) {
     return toolError(
       use.id,
@@ -323,6 +329,7 @@ export async function runTurn(
       searchOrder: search.order,
       order,
       cartUnknown: unknown,
+      diaClosed: search.enabled.dia === false,
       pay: payBanner({
         order,
         retailer: cart?.retailer,
@@ -429,13 +436,15 @@ export async function runTurn(
     const retailers = await getRetailerSearch();
     const compareOn = await chatDualCompareEnabled();
     const demoOn = await chatDualCheckoutDemoEnabled();
+    const diaOn = retailers.enabled.dia === true;
     const choiceNow = () =>
       chainChoiceOn({
         compareOn,
         cotoEnabled: retailers.enabled.coto === true,
+        diaEnabled: diaOn,
         retailer: session.state.getLocation()?.retailer,
       });
-    const hopTools = choiceNow() ? tools : tools.filter((tool) => tool.name !== 'choose_retailer');
+    const hopTools = toolsForHop(tools, choiceNow(), diaOn);
 
     // Whatever this throws is the end of the turn: there is nothing left to
     // fall back to, and the route turns it into one message.
@@ -485,20 +494,17 @@ export async function runTurn(
       const mode = searchMode({
         compareOn,
         cotoEnabled: retailers.enabled.coto === true,
+        diaEnabled: diaOn,
         retailer: session.state.getLocation()?.retailer,
         order,
       });
+      const plan = productSearchPlan({ tool: use.name, mode, diaEnabled: diaOn });
       // A Coto-only search is in-process. It does not call Día and gets no trail row.
-      const onlyCoto = use.name === 'search_products' && mode === 'coto';
-      const traced = !RENDER_TOOL_NAMES.has(use.name) && !onlyCoto;
+      const traced = !RENDER_TOOL_NAMES.has(use.name) && plan !== 'coto' && plan !== 'none';
       if (traced) emit({ t: 'tool_start', id: use.id, name: use.name });
       const t = Date.now();
-      const dual = mode !== 'off';
-      const query = typeof (use.input as { query?: unknown } | null)?.query === 'string'
-        ? (use.input as { query: string }).query
-        : '';
-      const postalCode = session.state.getLocation()?.postalCode;
-
+      // Día off is not an open compare, even though searchMode then says coto.
+      const dual = diaOn ? mode !== 'off' : false;
       let result: Anthropic.ToolResultBlockParam;
       const held = await custodyRefusal(use, session, lang);
       const refused = held ?? refusedCartCall(use, {
@@ -508,6 +514,7 @@ export async function runTurn(
         priorAssistant,
         cache: turn.cache,
         owner,
+        allowCotoAdd: use.name === 'add_to_cart' && !diaOn,
       });
       if (refused) {
         result = refused;
@@ -521,64 +528,29 @@ export async function runTurn(
         };
       } else if (RENDER_TOOL_NAMES.has(use.name)) {
         result = runRenderTool(turn.cache, use, emit);
-      } else if (onlyCoto) {
-        const note = await beginChainSearch({
-          chain: 'coto',
-          id: use.id,
-          query,
-          postalCode,
+      } else {
+        const dispatched = await dispatchAgentTool({
+          use,
+          state: session.state,
           cache: turn.cache,
           emit,
           quiet: buildTurn,
-          cotoLineIds: session.state.cotoLines().map((line) => line.id),
-        }).finish();
-        result = { type: 'tool_result', tool_use_id: use.id, content: note };
-      } else {
-        const searchDia = async (term: string) => {
-          const wider = await callMcpTool(session.client, {
-            id: `${use.id}:wider`,
-            name: 'search_products',
-            input: { query: term },
-          });
-          rememberStructured(turn.cache, wider.structured);
-          return { products: productsOf(wider.structured), failed: wider.block.is_error === true };
+          callMcp: async (toolUse) => {
+            const call = await callMcpTool(session.client, toolUse);
+            const content = call.block.content;
+            return {
+              isError: call.block.is_error === true,
+              content: typeof content === 'string' ? content : '',
+              structured: call.structured,
+            };
+          },
+        });
+        result = {
+          type: 'tool_result',
+          tool_use_id: use.id,
+          content: dispatched.content,
+          ...(dispatched.isError ? { is_error: true } : {}),
         };
-        const cotoLineIds = session.state.cotoLines().map((line) => line.id);
-      const chainSearch =
-          use.name === 'search_products' && mode === 'dia'
-            ? beginChainSearch({
-                chain: 'dia',
-                id: use.id,
-                query,
-                postalCode,
-                cache: turn.cache,
-                emit,
-                quiet: buildTurn,
-                searchDia,
-                cotoLineIds,
-              })
-            : use.name === 'search_products' && mode === 'both'
-              ? beginDualSearch({
-                  id: use.id,
-                  query,
-                  postalCode,
-                  cache: turn.cache,
-                  emit,
-                  quiet: buildTurn,
-                  searchDia,
-                  cotoLineIds,
-                })
-              : undefined;
-        const call = await callMcpTool(session.client, use);
-        rememberStructured(turn.cache, call.structured);
-        result = call.block;
-        if (chainSearch) {
-          const note = await chainSearch.finish({
-            products: productsOf(call.structured),
-            failed: call.block.is_error === true,
-          });
-          result = { ...result, content: appendCompareNote(result.content, note) };
-        }
       }
 
       if (
@@ -597,6 +569,7 @@ export async function runTurn(
       turn.cache.dualCheckout = dualCheckoutStamp({
         demoOn,
         cotoEnabled: retailers.enabled.coto === true,
+        diaEnabled: diaOn,
         order: session.state.getOrder(),
       });
       turn.cache.soloDia = demoOn && !retailers.enabled.coto;
@@ -612,7 +585,11 @@ export async function runTurn(
         const note = await autoCompare({
           cache: turn.cache,
           toolName: use.name,
-          enabled: compareOn && retailers.enabled.coto,
+          enabled: autoCompareOn({
+            compareOn,
+            cotoEnabled: retailers.enabled.coto === true,
+            diaEnabled: diaOn,
+          }),
           postalCode: session.state.getLocation()?.postalCode,
           emit,
         });

@@ -26,9 +26,22 @@ const COTO_CHAIN_HITS = 24;
 export function dualCheckoutStamp(input: {
   demoOn: boolean;
   cotoEnabled: boolean;
+  /** Missing means Día is on. Only a stored `false` turns the stamp off. */
+  diaEnabled?: boolean;
   order?: string;
 }): boolean {
+  if (input.diaEnabled === false) return false;
   return input.demoOn === true && input.cotoEnabled === true && input.order === undefined;
+}
+
+/** The compare card after `get_cart_link`. Día off leaves it off. */
+export function autoCompareOn(input: {
+  compareOn: boolean;
+  cotoEnabled: boolean;
+  diaEnabled?: boolean;
+}): boolean {
+  if (input.diaEnabled === false) return false;
+  return input.compareOn === true && input.cotoEnabled === true;
 }
 
 const ars = new Intl.NumberFormat('es-AR', {
@@ -40,8 +53,11 @@ const ars = new Intl.NumberFormat('es-AR', {
 export function chainChoiceOn(input: {
   compareOn: boolean;
   cotoEnabled: boolean;
+  /** Missing means Día is on. Only a stored `false` turns the choice off. */
+  diaEnabled?: boolean;
   retailer?: string;
 }): boolean {
+  if (input.diaEnabled === false) return false;
   return input.compareOn === true && input.cotoEnabled === true && input.retailer === 'dia';
 }
 
@@ -49,23 +65,122 @@ export function chainChoiceOn(input: {
 export function dualSearchOn(input: {
   compareOn: boolean;
   cotoEnabled: boolean;
+  diaEnabled?: boolean;
   retailer?: string;
   order?: string;
 }): boolean {
   return chainChoiceOn(input) && input.order === undefined;
 }
 
-/** Which catalogs `search_products` may query on this turn. */
+export type SearchMode = 'both' | 'dia' | 'coto' | 'off';
+
+/**
+ * Which catalogs `search_products` may query on this turn.
+ * Día off never returns `dia` or `both`: Coto stays open, or search is off
+ * when Coto is off too. Día on keeps the compare rules above.
+ */
 export function searchMode(input: {
   compareOn: boolean;
   cotoEnabled: boolean;
+  diaEnabled?: boolean;
   retailer?: string;
   order?: string;
-}): 'both' | 'dia' | 'coto' | 'off' {
+}): SearchMode {
+  if (input.diaEnabled === false) return input.cotoEnabled ? 'coto' : 'off';
   if (!chainChoiceOn(input)) return 'off';
   if (input.order === 'dia') return 'dia';
   if (input.order === 'coto') return 'coto';
   return 'both';
+}
+
+/** How the loop runs one `search_products` call. `none` does not call Día. */
+export type ProductSearchPlan = 'coto' | 'dia' | 'both' | 'mcp' | 'none';
+
+/**
+ * Coto catalog search. No Día MCP call.
+ * The loop uses this when the plan is `coto`.
+ */
+export async function searchCotoCatalog(args: {
+  id: string;
+  query: string;
+  postalCode?: string;
+  cache: RenderCache;
+  emit: (event: UiEvent) => void;
+  quiet?: boolean;
+  cotoLineIds?: readonly string[];
+  searcher?: CotoSearcher;
+}): Promise<string> {
+  return beginChainSearch({
+    chain: 'coto',
+    id: args.id,
+    query: args.query,
+    postalCode: args.postalCode,
+    cache: args.cache,
+    emit: args.emit,
+    quiet: args.quiet,
+    cotoLineIds: args.cotoLineIds,
+    ...(args.searcher ? { searcher: args.searcher } : {}),
+  }).finish();
+}
+
+/**
+ * One `search_products` call for this session.
+ * A Día session with Día off resolves to the Coto catalog and does not call
+ * `callMcp`. The loop passes its MCP client in; the Coto plan never uses it.
+ */
+export async function searchProductsForSession(args: {
+  compareOn: boolean;
+  cotoEnabled: boolean;
+  diaEnabled: boolean;
+  retailer?: string;
+  order?: string;
+  id: string;
+  query: string;
+  postalCode?: string;
+  cache: RenderCache;
+  emit: (event: UiEvent) => void;
+  quiet?: boolean;
+  cotoLineIds?: readonly string[];
+  searcher?: CotoSearcher;
+  callMcp: (use: { id: string; name: string; input: unknown }) => Promise<unknown>;
+}): Promise<{ content: string; isError: boolean }> {
+  const mode = searchMode({
+    compareOn: args.compareOn,
+    cotoEnabled: args.cotoEnabled,
+    diaEnabled: args.diaEnabled,
+    retailer: args.retailer,
+    order: args.order,
+  });
+  const plan = productSearchPlan({ tool: 'search_products', mode, diaEnabled: args.diaEnabled });
+  if (plan === 'none') return { content: 'Search is off.', isError: true };
+  if (plan === 'coto') {
+    const note = await searchCotoCatalog({
+      id: args.id,
+      query: args.query,
+      postalCode: args.postalCode,
+      cache: args.cache,
+      emit: args.emit,
+      quiet: args.quiet,
+      cotoLineIds: args.cotoLineIds,
+      ...(args.searcher ? { searcher: args.searcher } : {}),
+    });
+    return { content: note, isError: false };
+  }
+  await args.callMcp({ id: args.id, name: 'search_products', input: { query: args.query } });
+  return { content: '', isError: false };
+}
+
+export function productSearchPlan(input: {
+  tool: string;
+  mode: SearchMode;
+  diaEnabled: boolean;
+}): ProductSearchPlan {
+  if (input.tool !== 'search_products') return 'mcp';
+  if (input.diaEnabled === false) return input.mode === 'coto' ? 'coto' : 'none';
+  if (input.mode === 'coto') return 'coto';
+  if (input.mode === 'dia') return 'dia';
+  if (input.mode === 'both') return 'both';
+  return 'mcp';
 }
 
 export function searchCompareNote(args: {

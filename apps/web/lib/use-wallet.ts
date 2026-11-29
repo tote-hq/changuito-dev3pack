@@ -59,6 +59,10 @@ export interface WalletState {
    * The call does not broadcast.
    */
   signSolanaTransaction?: (transactionBase64: string) => Promise<string>;
+  /**
+   * Signs the SIWS login message. Not the SEP-53 signer in `accessToken`.
+   */
+  signSiws?: (message: string) => Promise<string | null>;
 }
 
 const missing = async (): Promise<never> => {

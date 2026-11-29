@@ -1,7 +1,7 @@
 import type { Cart } from '@changuito/mcp/types';
 import type { SessionSnapshot } from '@changuito/mcp/session';
 
-import { admitCotoRequest } from '@/lib/checkout/coto-admit';
+import { demoCotoPay } from '@/lib/checkout/coto-guard';
 import { autoRenderCart, emptyCache } from '@/lib/agent/render-tools';
 import { reissueRefundedCart } from '@/lib/custody-db';
 import { requireHuman } from '@/lib/human-gate';
@@ -40,7 +40,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!cart) return { event: null };
       const cache = emptyCache();
       cache.cart = cart;
-      cache.cotoPay = await admitCotoRequest(user.address);
+      cache.cotoPay = demoCotoPay(user.address);
       let event: Extract<UiEvent, { t: 'cart' }> | null = null;
       autoRenderCart(cache, (emitted) => {
         if (emitted.t === 'cart') event = emitted;

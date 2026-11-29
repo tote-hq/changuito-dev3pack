@@ -53,6 +53,24 @@ export function solanaBalanceUrl(wallet: string): string {
   return `/api/solana-balance?wallet=${encodeURIComponent(wallet)}`;
 }
 
+/**
+ * Chat treats a Solana pubkey as signed in when there is no Stellar address.
+ * `address` stays the G-address so it is never passed into the SEP-53 cookie.
+ */
+export function chatIdentity(input: {
+  authenticated: boolean;
+  address: string | null;
+  solanaAddress: string | null;
+}): { signedIn: boolean; address: string | null; solanaAddress: string | null } {
+  const address = input.address?.trim() || null;
+  const solanaAddress = input.solanaAddress?.trim() || null;
+  return {
+    signedIn: input.authenticated && Boolean(address || solanaAddress),
+    address,
+    solanaAddress,
+  };
+}
+
 export function sameChainWallets(a: readonly ChainWallet[], b: readonly ChainWallet[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {

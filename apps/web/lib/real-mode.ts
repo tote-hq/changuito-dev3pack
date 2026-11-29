@@ -27,3 +27,12 @@ import type { RealModeMode } from './network-access.ts';
 export function realModeNeedsProof(mode: RealModeMode): boolean {
   return mode === 'allowlist' || mode === 'public';
 }
+
+/**
+ * Whether the header may say Real mode.
+ * The config flag is off when the row is missing. The mainnet allowlist
+ * still decides who can actually use that network.
+ */
+export function modeBadgeIsReal(flagVisible: boolean, sessionReal: boolean): boolean {
+  return flagVisible === true && sessionReal === true;
+}

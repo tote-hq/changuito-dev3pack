@@ -11,9 +11,12 @@ import { Modal } from './Modal';
  * session so the chrome can be reviewed without an account.
  */
 export function SignInChooser({
+  showReal,
   onPick,
   onClose,
 }: {
+  /** From `real_mode_visible`. Off hides Real mode. */
+  showReal: boolean;
   onPick: (kind: PreviewKind) => void;
   onClose: () => void;
 }) {
@@ -21,6 +24,7 @@ export function SignInChooser({
   return (
     <Modal title={copy.chooserTitle} onClose={onClose} testId="signin-chooser" className="signin-chooser">
       <div className="signin-choices">
+        {showReal ? (
         <button
           type="button"
           className="signin-choice"
@@ -30,6 +34,7 @@ export function SignInChooser({
           <span className="signin-choice-title">{copy.modeReal}</span>
           <span className="signin-choice-lead">{copy.chooserRealLead}</span>
         </button>
+        ) : null}
         <button
           type="button"
           className="signin-choice"

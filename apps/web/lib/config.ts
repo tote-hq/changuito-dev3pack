@@ -93,6 +93,17 @@ export async function chatDualCheckoutDemoEnabled(): Promise<boolean> {
   return flagOn(await getConfig(), 'chat_dual_checkout_demo');
 }
 
+/**
+ * `real_mode_visible` in the config table. JSON `true` or the string `"true"`
+ * lets the chooser offer Real mode. A missing row, false, or an unread
+ * database leaves it off, so the demo shows Test mode only.
+ * `npm run config -- set real_mode_visible true` turns it on.
+ * It does not change `REAL_MODE_ALLOWLIST_ADDRESSES` or `REAL_MODE_OPEN_TO_ALL`.
+ */
+export async function realModeVisible(): Promise<boolean> {
+  return flagOn(await getConfig(), 'real_mode_visible');
+}
+
 export interface RetailerSearchConfig {
   /** Search / compare seed order. Defaults to Día then Coto. */
   order: Array<'dia' | 'coto'>;
@@ -106,9 +117,10 @@ const DEFAULT_RETAILER_SEARCH: RetailerSearchConfig = {
 
 /**
  * `retailer_search` in the config table. Shape `{ order, enabled }`.
- * Missing or malformed → Día then Coto, both on. `enabled.dia=false` is
- * rejected by the CLI; the reader still returns the stored value so a bad
- * row is visible. Order affects the agent banner and the compare seed.
+ * Missing or malformed → Día then Coto, both on. A missing `dia` field stays
+ * on. Only a stored `enabled.dia === false` reads as off. A row with both
+ * chains false is returned as stored; search treats that as off. Order
+ * affects the agent banner and the compare seed.
  */
 export function retailerSearch(values: Record<string, unknown>): RetailerSearchConfig {
   const raw = values.retailer_search;

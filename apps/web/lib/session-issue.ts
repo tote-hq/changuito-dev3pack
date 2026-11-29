@@ -1,5 +1,6 @@
 import { requireHuman } from './human-gate.ts';
 import { mintUserToken, sessionSecret, userCookieHeader } from './login-gate.ts';
+import { isSolanaPubkey, verifySiwsLogin } from './siws-verify.ts';
 import { registerWallet, walletNetwork, type WalletDirectory } from './wallet-record.ts';
 import { proofFromBody, verifyWalletProof } from './wallet-proof-verify.ts';
 
@@ -12,6 +13,7 @@ import { proofFromBody, verifyWalletProof } from './wallet-proof-verify.ts';
  * that wallet over a login message (lib/wallet-proof.ts): Pollar makes one
  * for a custodial wallet only inside a logged-in session, and an external
  * wallet only with its owner's approval. A bare address gets 401.
+ * A Solana pubkey uses a SIWS ed25519 signature instead. The SEP-53 path stays.
  *
  * Passkey smart wallets (C…) cannot sign SEP-53, so they stay on guest
  * limits. That is the safe failure.
@@ -45,19 +47,40 @@ export async function issueUserSession(
   }
   const raw = (body as { address?: unknown } | null)?.address;
   const address = typeof raw === 'string' ? raw.trim() : '';
-  if (!/^G[A-Z2-7]{55}$/.test(address)) {
+  const stellar = /^G[A-Z2-7]{55}$/.test(address);
+  const solana = !stellar && isSolanaPubkey(address);
+  if (!stellar && !solana) {
     return Response.json({ error: 'invalid_address' }, { status: 400 });
   }
 
-  const verdict = verifyWalletProof({ intent: 'login', address, proof: proofFromBody(body), now });
-  if (!verdict.ok) {
-    return Response.json(
-      {
-        error: verdict.error === 'proof_missing' ? 'session_proof_required' : 'session_proof_invalid',
-        message: 'No pudimos confirmar tu sesión. Iniciá sesión de nuevo.',
-      },
-      { status: 401 },
-    );
+  if (solana) {
+    const proof = proofFromBody(body);
+    const verdict = verifySiwsLogin({
+      address,
+      message: typeof proof?.message === 'string' ? proof.message : '',
+      signature: typeof proof?.signature === 'string' ? proof.signature : '',
+      now,
+    });
+    if (!verdict.ok) {
+      return Response.json(
+        {
+          error: verdict.error === 'proof_missing' ? 'session_proof_required' : 'session_proof_invalid',
+          message: 'No pudimos confirmar tu sesión. Iniciá sesión de nuevo.',
+        },
+        { status: 401 },
+      );
+    }
+  } else {
+    const verdict = verifyWalletProof({ intent: 'login', address, proof: proofFromBody(body), now });
+    if (!verdict.ok) {
+      return Response.json(
+        {
+          error: verdict.error === 'proof_missing' ? 'session_proof_required' : 'session_proof_invalid',
+          message: 'No pudimos confirmar tu sesión. Iniciá sesión de nuevo.',
+        },
+        { status: 401 },
+      );
+    }
   }
 
   // First visit inserts the row. A ban written before this login is kept,

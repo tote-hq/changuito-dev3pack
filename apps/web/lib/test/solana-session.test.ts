@@ -5,10 +5,12 @@ import { describe, it } from 'node:test';
 
 import {
   CIRCLE_FAUCET_URL,
+  chatIdentity,
   sessionAddresses,
   solanaWalletFrom,
   widgetChrome,
 } from '../solana-session.ts';
+import { loginGateBannerText } from '../login-constants.ts';
 
 const SOLANA = '57NLdwkHrqRrmydcVzWLQup4D5yRuC6W4MHqYeuYUgFi';
 const STELLAR = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
@@ -58,6 +60,23 @@ describe('sessionAddresses', () => {
       }),
       { address: null, solanaAddress: SOLANA },
     );
+  });
+});
+
+describe('chatIdentity', () => {
+  it('treats a SIWS pubkey as signed in and leaves the Stellar address null', () => {
+    const identity = chatIdentity({ authenticated: true, address: null, solanaAddress: SOLANA });
+    assert.equal(identity.signedIn, true);
+    assert.equal(identity.address, null);
+    assert.equal(identity.solanaAddress, SOLANA);
+    assert.equal(loginGateBannerText({ isAuthenticated: identity.signedIn, loginRequired: true }, 'en'), null);
+    assert.equal(loginGateBannerText({ isAuthenticated: identity.signedIn, loginRequired: true }, 'es'), null);
+    const chat = readFileSync(join(import.meta.dirname, '../../components/Chat.tsx'), 'utf8');
+    assert.match(chat, /chatIdentity\(/);
+    assert.match(chat, /identity\.signedIn/);
+    assert.match(chat, /ensureSolanaUserCookie/);
+    assert.doesNotMatch(chat, /ensureUserCookie\(\s*solanaAddress/);
+    assert.doesNotMatch(chat, /ensureUserCookie\(\s*wallet\.solanaAddress/);
   });
 });
 

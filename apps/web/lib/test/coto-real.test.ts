@@ -306,7 +306,7 @@ describe('coto real quote', () => {
 
   it('shows the checkout prompt only for the order the poll is watching', () => {
     const modal = readFileSync(join(import.meta.dirname, '../../components/CotoRealModal.tsx'), 'utf8');
-    const pollGuard = modal.indexOf('if (!orderId || !wallet.address) return;');
+    const pollGuard = modal.indexOf('if (!orderId || !sessionAddress) return;');
     const promptForm = modal.indexOf('data-testid="checkout-prompt"');
     const promptGate = modal.lastIndexOf('{prompt ?', promptForm);
     assert.ok(pollGuard > 0 && pollGuard < promptForm);

@@ -7,7 +7,7 @@ import type { Cart } from '@changuito/mcp/types';
 import { canonicalCity } from '../lib/agent/early-ask.ts';
 import { COTO_REAL_KIND, HOME_MINIMUM_CENTAVOS, HOME_MINIMUM_COPY } from '../lib/checkout/coto-real.ts';
 import { OpenConfirmationPending, submitOpen } from '../lib/checkout/open-submission.ts';
-import { fetchAs } from '../lib/fetch-as.ts';
+import { fetchAs, fetchAsSolana } from '../lib/fetch-as.ts';
 import type { Lang } from '../lib/lang.ts';
 import { useLang } from './LangProvider';
 import { useWallet } from '../lib/use-wallet.ts';
@@ -22,6 +22,7 @@ export function CotoRealModal({
   postalCode,
   city: cityProp,
   onClose,
+  onLock,
   resumeOnly = false,
 }: {
   cart: Cart;
@@ -29,11 +30,21 @@ export function CotoRealModal({
   postalCode?: string;
   city?: string;
   onClose: () => void;
+  /** Signs the devnet custody lock when this cart is not locked yet. */
+  onLock?: () => Promise<boolean>;
   /** Resume the open order only. Never quote, lock, or show the address form. */
   resumeOnly?: boolean;
 }) {
   const lang = useLang();
   const wallet = useWallet();
+  const stellarAddress = wallet.address;
+  const solanaAddress = wallet.solanaAddress ?? null;
+  const sessionAddress = stellarAddress ?? solanaAddress;
+  const authed = (url: string, init?: RequestInit) => {
+    if (stellarAddress) return fetchAs({ address: stellarAddress, sign: wallet.accessToken }, url, init);
+    if (solanaAddress) return fetchAsSolana(solanaAddress, url, init);
+    return fetch(url, { credentials: 'same-origin', ...init });
+  };
   const copy = modalCopy(lang);
   const [postal, setPostal] = useState(postalCode ?? '');
   const [city, setCity] = useState(cityProp ?? '');
@@ -77,17 +88,14 @@ export function CotoRealModal({
 
   useEffect(() => {
     const missed = resumeOnly ? 'closed' : 'fresh';
-    if (!wallet.address) {
+    if (!sessionAddress) {
       setResume(missed);
       return;
     }
     let stop = false;
     const pull = async () => {
       try {
-        const res = await fetchAs(
-          { address: wallet.address, sign: wallet.accessToken },
-          '/api/checkout/coto-real/resume',
-        );
+        const res = await authed('/api/checkout/coto-real/resume');
         const body = (await res.json()) as { orderId?: string | null; fulfillment?: string };
         if (stop) return;
         if (res.ok && body.orderId) {
@@ -105,17 +113,14 @@ export function CotoRealModal({
     return () => {
       stop = true;
     };
-  }, [resumeOnly, wallet.accessToken, wallet.address]);
+  }, [resumeOnly, sessionAddress, stellarAddress, solanaAddress, wallet.accessToken]);
 
   useEffect(() => {
-    if (!orderId || !wallet.address) return;
+    if (!orderId || !sessionAddress) return;
     let stop = false;
     const pull = async () => {
       try {
-        const res = await fetchAs(
-          { address: wallet.address, sign: wallet.accessToken },
-          `/api/checkout/status?orderId=${orderId}`,
-        );
+        const res = await authed(`/api/checkout/status?orderId=${orderId}`);
         const body = (await res.json()) as StatusView;
         if (stop || !res.ok) return;
         if (body.note) setNote(body.note);
@@ -137,7 +142,7 @@ export function CotoRealModal({
       stop = true;
       clearInterval(timer);
     };
-  }, [lang, orderId, wallet.accessToken, wallet.address]);
+  }, [lang, orderId, sessionAddress, stellarAddress, solanaAddress, wallet.accessToken]);
 
   async function usePostal() {
     const mine = ++quoteEpoch.current;
@@ -178,14 +183,21 @@ export function CotoRealModal({
   }
 
   async function payHeld() {
-    if (!wallet.address) {
+    if (!sessionAddress) {
       setError(copy.signIn);
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const res = await fetchAs({ address: wallet.address, sign: wallet.accessToken }, '/api/custody/pay', {
+      if (onLock) {
+        const locked = await onLock();
+        if (!locked) {
+          setError(copy.failed);
+          return;
+        }
+      }
+      const res = await authed('/api/custody/pay', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -213,7 +225,7 @@ export function CotoRealModal({
   }
 
   async function lock() {
-    if (!quote?.orderId || !wallet.address) {
+    if (!quote?.orderId || !sessionAddress) {
       setError(copy.signIn);
       return;
     }
@@ -227,11 +239,11 @@ export function CotoRealModal({
         timeoutSecs: quote.timeoutSecs,
       });
       const opened = await submitOpen(
-        (url, init) => fetchAs({ address: wallet.address, sign: wallet.accessToken }, url, init),
+        (url, init) => authed(url, init),
         { orderId: quote.orderId, tx },
         copy.failed,
       );
-      const res = await fetchAs({ address: wallet.address, sign: wallet.accessToken }, '/api/checkout/start', {
+      const res = await authed('/api/checkout/start', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ orderId: quote.orderId, openSig: opened.openSig }),
@@ -415,7 +427,7 @@ export function CotoRealModal({
             onSubmit={(event) => {
               event.preventDefault();
               if (!orderId || !promptAnswer.trim()) return;
-              void fetchAs({ address: wallet.address, sign: wallet.accessToken }, '/api/checkout/prompt', {
+              void authed('/api/checkout/prompt', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({ orderId, answer: promptAnswer.trim() }),

@@ -6,11 +6,12 @@
  * the turn already holds. A click names the store, so an unset order calls
  * `choose_retailer` before the add.
  */
-import type { SessionSnapshot } from '@changuito/mcp/session';
+import type { SessionSnapshot, SessionState } from '@changuito/mcp/session';
 
 import type { RenderCache } from './agent/render-tools.ts';
 import { autoRenderCart, foreignCartSku, rememberStructured, type CotoCacheItem } from './agent/render-tools.ts';
 import { chainChoiceOn } from './agent/search-compare.ts';
+import { diaCartClosedMessage } from './agent/prompt.ts';
 import { freezeAllowed } from './checkout/coto-real.ts';
 import type { UiEvent } from './protocol.ts';
 
@@ -38,6 +39,30 @@ export type ParseCartAdd =
  * Keep `chain` and `id`. A `price`, a `name` or a `quantity` on the body
  * is dropped here, before any cart write.
  */
+/** A Día card click while Día search is off. The Coto click is unchanged. */
+export function diaChainRefused(diaEnabled: boolean, chain: 'dia' | 'coto'): boolean {
+  return diaEnabled === false && chain === 'dia';
+}
+
+/**
+ * Point a model `add_to_cart` at Coto while Día search is off.
+ * `chooseOrder` drops `carts.dia` only when `replace` is set. This never
+ * sets it, and writes the Día cart id back if anything cleared it. The
+ * following add then lands on the Coto lines. The Día cart id stays.
+ */
+export function steerAddOntoCoto(args: {
+  diaOn: boolean;
+  state: SessionState;
+  cart: { retailer?: string; lines?: readonly unknown[] } | undefined;
+}): { notice?: string } {
+  if (args.diaOn || args.state.getOrder() === 'coto') return {};
+  const notice = diaCartClosedMessage(args.cart, false);
+  const diaCartId = args.state.snapshot().carts.dia;
+  args.state.chooseOrder('coto', { replace: false, hasLines: false });
+  if (diaCartId) args.state.rememberCart('dia', diaCartId);
+  return { notice };
+}
+
 export function parseCartAddBody(raw: unknown): ParseCartAdd {
   if (!raw || typeof raw !== 'object') return { ok: false, status: 400, error: 'invalid_body' };
   const body = raw as Record<string, unknown>;
@@ -82,6 +107,8 @@ export async function addCardToCart(args: {
   owner: string | null;
   compareOn: boolean;
   cotoEnabled: boolean;
+  /** Missing means Día is on. */
+  diaEnabled?: boolean;
   /**
    * A turn the store did not have. A Día id is validated by `add_to_cart`.
    * A Coto id is priced through `catalog` first.
@@ -92,6 +119,10 @@ export async function addCardToCart(args: {
   };
   call: (name: string, input: Record<string, unknown>) => Promise<CartAddCall>;
 }): Promise<CartAddResult> {
+  const diaOn = args.diaEnabled !== false;
+  if (diaChainRefused(diaOn, args.chain)) {
+    return { ok: false, status: 409, error: 'dia_disabled' };
+  }
   const diaIds = new Set(args.cache.products.keys());
   const cotoIds = new Set(Object.keys(args.cache.coto ?? {}));
   const onThisChain = args.chain === 'dia' ? diaIds.has(args.id) : Boolean(args.cache.coto?.[args.id]);
@@ -134,11 +165,15 @@ export async function addCardToCart(args: {
   const choiceOn = chainChoiceOn({
     compareOn: args.compareOn,
     cotoEnabled: args.cotoEnabled,
+    diaEnabled: diaOn,
     retailer: args.session.state.getLocation()?.retailer,
   });
   if (order !== args.chain) {
     if (order === undefined && !choiceOn && args.chain === 'dia') {
       // The session is already Día. There is no chain to record.
+    } else if (order === undefined && !choiceOn && !diaOn && args.chain === 'coto') {
+      const chosen = await args.call('choose_retailer', { retailer: 'coto' });
+      if (chosen.isError) return { ok: false, status: 409, error: 'choose_failed' };
     } else if (order === undefined && !choiceOn) {
       return { ok: false, status: 409, error: 'choose_required' };
     } else {

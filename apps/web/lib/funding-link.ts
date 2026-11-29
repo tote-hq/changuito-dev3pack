@@ -81,19 +81,46 @@ export function fundWatchOnPoll(watch: FundWatch, balanceNow: number | null): Fu
   return watch;
 }
 
-/** Sum of parsed USDC ui amounts. A missing or failed body is null, not zero. */
+function tokenUiAmount(row: unknown): number | null {
+  const token = (row as {
+    account?: { data?: { parsed?: { info?: { tokenAmount?: { uiAmount?: unknown; uiAmountString?: unknown } } } } };
+  }).account?.data?.parsed?.info?.tokenAmount;
+  const amount = token?.uiAmount;
+  if (typeof amount === 'number' && Number.isFinite(amount)) return amount;
+  // Circle's devnet RPC often leaves uiAmount null and puts the figure in uiAmountString.
+  const text = token?.uiAmountString;
+  if (typeof text !== 'string' || text.trim() === '') return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Sum of parsed USDC ui amounts.
+ * An empty account list is zero. A missing body, an RPC error, or an
+ * unreadable amount is null, not zero.
+ */
 export function usdcFromRpc(body: unknown): number | null {
   if (!body || typeof body !== 'object') return null;
+  if ('error' in body && (body as { error?: unknown }).error) return null;
   const value = (body as { result?: { value?: unknown } }).result?.value;
   if (!Array.isArray(value)) return null;
   let total = 0;
   for (const row of value) {
-    const amount = (row as { account?: { data?: { parsed?: { info?: { tokenAmount?: { uiAmount?: unknown } } } } } })
-      .account?.data?.parsed?.info?.tokenAmount?.uiAmount;
-    if (typeof amount !== 'number' || !Number.isFinite(amount)) return null;
+    const amount = tokenUiAmount(row);
+    if (amount === null) return null;
     total += amount;
   }
   return total;
+}
+
+/**
+ * What the header prints for one balance read.
+ * Zero is `0.00`. A failed read (`null`) is a dash plus the unavailable line,
+ * so the dash is never the only thing on screen.
+ */
+export function headerUsdcDisplay(usdc: unknown): { text: string; unavailable: boolean } {
+  if (typeof usdc !== 'number' || !Number.isFinite(usdc)) return { text: '-', unavailable: true };
+  return { text: usdc.toFixed(2), unavailable: false };
 }
 
 /**

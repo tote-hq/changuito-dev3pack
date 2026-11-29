@@ -15,6 +15,25 @@ export interface Who {
   sign: TokenSource;
 }
 
+/**
+ * A Solana-only session already holds `chg_user`. This fetch sends the pubkey
+ * as a claim and does not call `ensureUserCookie`, which is the Stellar path.
+ */
+export async function fetchAsSolana(
+  solanaAddress: string,
+  url: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  return fetch(url, {
+    credentials: 'same-origin',
+    ...init,
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      [WALLET_HEADER]: solanaAddress,
+    },
+  });
+}
+
 export async function fetchAs(who: Who, url: string, init: RequestInit = {}): Promise<Response> {
   const go = () =>
     fetch(url, {

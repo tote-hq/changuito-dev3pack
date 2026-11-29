@@ -6,6 +6,8 @@ import { track, trackLoginStart } from '../lib/analytics';
 import { CHUNK_UNITS } from '../lib/faucet-policy.ts';
 import { usdcAmount } from '../lib/faucet-copy.ts';
 import { balanceCopy, modeCopyFor, previewMasthead } from '../lib/mode-copy.ts';
+import { headerUsdcDisplay } from '../lib/funding-link.ts';
+import { modeBadgeIsReal } from '../lib/real-mode.ts';
 import { widgetChrome } from '../lib/solana-session.ts';
 import {
   networkForChooser,
@@ -76,6 +78,7 @@ export function WalletWidget() {
   const [noteError, setNoteError] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [realVisible, setRealVisible] = useState(false);
   const [pendingLogin, setPendingLogin] = useState<PreviewKind | null>(null);
   const [receiving, setReceiving] = useState(false);
   const [showingProfile, setShowingProfile] = useState(false);
@@ -92,6 +95,21 @@ export function WalletWidget() {
 
   useEffect(() => {
     setPreview(previewSessionFrom(window.location.search, window.location.hostname));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/config/real-mode', { cache: 'no-store' })
+      .then(async (res) => {
+        const body = (await res.json().catch(() => null)) as { visible?: unknown } | null;
+        if (!cancelled) setRealVisible(res.ok && body?.visible === true);
+      })
+      .catch(() => {
+        if (!cancelled) setRealVisible(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const wasAuthed = useRef(wallet.authenticated);
@@ -285,12 +303,13 @@ export function WalletWidget() {
             {copy.signedOut}
           </p>
         ) : null}
-        {choosing ? <SignInChooser onPick={pickSignIn} onClose={() => setChoosing(false)} /> : null}
+        {choosing ? <SignInChooser showReal={realVisible} onPick={pickSignIn} onClose={() => setChoosing(false)} /> : null}
       </div>
     );
   }
 
-  const isRealMode = preview ? preview === 'real' : appMode === 'production' && network === 'mainnet';
+  const sessionReal = preview ? preview === 'real' : appMode === 'production' && network === 'mainnet';
+  const isRealMode = modeBadgeIsReal(realVisible, sessionReal);
 
   return (
     <div className="topbar-wallet ph-no-capture">
@@ -439,7 +458,7 @@ export function WalletWidget() {
   );
 }
 
-/** Circle devnet USDC for a Solana session. A missing read stays a dash. */
+/** Circle devnet USDC for a Solana session. Zero prints 0.00. A failed read is not a silent dash. */
 function useSolanaHeaderBalance(url: string | null, unavailable: string): {
   text: string;
   loading: boolean;
@@ -463,13 +482,9 @@ function useSolanaHeaderBalance(url: string | null, unavailable: string): {
         .then(async (res) => {
           const json = (await res.json().catch(() => null)) as { usdc?: unknown } | null;
           if (cancelled) return;
-          if (!res.ok || !json || typeof json.usdc !== 'number' || !Number.isFinite(json.usdc)) {
-            setText('-');
-            setError(null);
-            return;
-          }
-          setText(json.usdc.toFixed(2));
-          setError(null);
+          const shown = headerUsdcDisplay(res.ok && json ? json.usdc : null);
+          setText(shown.text);
+          setError(shown.unavailable ? unavailable : null);
         })
         .catch(() => {
           if (!cancelled) setError(unavailable);
