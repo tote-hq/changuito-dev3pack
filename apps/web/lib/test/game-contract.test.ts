@@ -384,3 +384,25 @@ describe('link previews', () => {
     assert.match(robots, /\/game\/og\.png/);
   });
 });
+
+describe('house rival copy', () => {
+  it('labels the fallback clearly, in voseo, with no dashes', () => {
+    assert.equal(gameCopy.houseTag, 'Rival de la casa');
+    assert.equal(gameCopy.houseCard, 'Don Changuito · Rival de la casa');
+    assert.equal(gameCopy.houseScore(120), 'Casa: 120 pts');
+    assert.match(gameCopy.houseMeta(808), /superá a la casa/);
+    for (const text of [gameCopy.houseTag, gameCopy.houseCard, gameCopy.houseScore(1), gameCopy.houseMeta(1)]) {
+      assert.doesNotMatch(text, /[\u2013\u2014]/);
+    }
+  });
+
+  it('documents the fallback in the manifest and keeps both copies equal', () => {
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
+    const web = fileURLToPath(new URL('../../public/BYTE_GAME.md', import.meta.url));
+    const text = readFileSync(web, 'utf8');
+    assert.match(text, /rival\.house is true/);
+    assert.match(text, /House rival/);
+    assert.match(text, /never counted in rankings/);
+    assert.equal(readFileSync(join(root, 'BYTE_GAME.md'), 'utf8'), text);
+  });
+});

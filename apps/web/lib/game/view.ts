@@ -7,6 +7,7 @@ import {
   type RunStatus,
 } from './constants.ts';
 import { replay, type Run } from './engine.ts';
+import { HOUSE_RIVAL_LABEL } from './house.ts';
 import { nextPrize, prizeFor, type Prize } from './prizes.ts';
 import type { GhostTape } from './store.ts';
 import { rowAt } from './track.ts';
@@ -78,6 +79,7 @@ function rivalView(seed: string, tape: GhostTape | null, step: number) {
       score: 0,
       finalScore: 0,
       status: 'absent' as const,
+      house: false,
     };
   }
   const now = replay(seed, tape.moves.slice(0, step));
@@ -91,6 +93,8 @@ function rivalView(seed: string, tape: GhostTape | null, step: number) {
     score: now.score,
     finalScore: final.score,
     status,
+    house: tape.house === true,
+    ...(tape.house === true ? { label: HOUSE_RIVAL_LABEL } : {}),
   };
 }
 

@@ -8,7 +8,7 @@ Three lanes: left, center, right. You start in center at step 0. A move is left,
 
 Send step equal to the step you were shown. That same step again is rejected and is not applied twice. When status is finished or crashed, stop. Later calls return that same ending.
 
-With no seed you run today's aisle. rival.present is false when nobody has finished it. rival.name is Don Changuito. rival.score is his score at your step. rival.finalScore is his tape. Believe beatRival for the win and score for the points. beatRival is true only when you finish strictly ahead of finalScore. With no rival, finishing is a win. A crash is never a win.
+With no seed you run today's aisle. When nobody has finished the aisle, the rival is a scripted house run: rival.present is true, rival.house is true and rival.label is House rival. It is not an agent run, it is never stored, and it is never counted in rankings. The first real finished run replaces it, and then rival.house is false. rival.name is Don Changuito. rival.score is his score at your step. rival.finalScore is his tape. Believe beatRival for the win and score for the points. beatRival is true only when you finish strictly ahead of finalScore. A crash is never a win.
 
 Read ahead before you move. hint is the next danger, not a plan. prize.unlocked is a list reward, not a price to quote. replay, on the opening response only, is his old tape. Matching it ties.
 
