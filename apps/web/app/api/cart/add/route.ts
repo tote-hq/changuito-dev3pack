@@ -1,7 +1,7 @@
 import { cotoPricer } from '@changuito/mcp/compare';
 
 import { newTurnState } from '@/lib/agent/loop';
-import { addCardToCart, parseCartAddBody } from '@/lib/cart-add';
+import { addCardToCart, diaChainRefused, parseCartAddBody } from '@/lib/cart-add';
 import { cartChangeBlocked } from '@/lib/custody';
 import { statusForCart } from '@/lib/custody-db';
 import { demoCotoPay } from '@/lib/checkout/coto-guard';
@@ -49,6 +49,9 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const compareOn = await chatDualCompareEnabled();
     const retailers = await getRetailerSearch();
+    if (diaChainRefused(retailers.enabled.dia, parsed.body.chain)) {
+      return json({ ok: false, error: 'dia_disabled' }, 409);
+    }
     const { result, snapshot } = await withSession(parsed.body.sessionId, parsed.body.snapshot, async (session) => {
       const stored = await turns.get(parsed.body.sessionId);
       const turn = stored ?? newTurnState();
@@ -72,6 +75,7 @@ export async function POST(req: Request): Promise<Response> {
         owner,
         compareOn,
         cotoEnabled: retailers.enabled.coto === true,
+        diaEnabled: retailers.enabled.dia === true,
         freshTurn: !stored,
         catalog:
           parsed.body.chain === 'coto'

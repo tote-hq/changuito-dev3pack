@@ -117,9 +117,10 @@ const DEFAULT_RETAILER_SEARCH: RetailerSearchConfig = {
 
 /**
  * `retailer_search` in the config table. Shape `{ order, enabled }`.
- * Missing or malformed → Día then Coto, both on. `enabled.dia=false` is
- * rejected by the CLI; the reader still returns the stored value so a bad
- * row is visible. Order affects the agent banner and the compare seed.
+ * Missing or malformed → Día then Coto, both on. A missing `dia` field stays
+ * on. Only a stored `enabled.dia === false` reads as off. A row with both
+ * chains false is returned as stored; search treats that as off. Order
+ * affects the agent banner and the compare seed.
  */
 export function retailerSearch(values: Record<string, unknown>): RetailerSearchConfig {
   const raw = values.retailer_search;

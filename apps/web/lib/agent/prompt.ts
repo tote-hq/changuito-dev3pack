@@ -374,6 +374,41 @@ export function changuitoPrompt(lang: Lang = DEFAULT_LANG): string {
   return lang === 'en' ? CHANGUITO_PROMPT_EN : CHANGUITO_PROMPT;
 }
 
+/**
+ * What the model says when Día search is off and a Día cart already has lines.
+ * The banner, the add_to_cart description for that hop, and the tool result
+ * use this same sentence.
+ */
+export const DIA_LINES_CLOSED = 'Día is not taking new lines right now. New items go to Coto.';
+
+/** Append the closed-Día sentence only while the flag is off. */
+export function addToCartDescription(description: string, diaEnabled: boolean): string {
+  if (diaEnabled !== false) return description;
+  if (description.includes(DIA_LINES_CLOSED)) return description;
+  return `${description} ${DIA_LINES_CLOSED}`;
+}
+
+/**
+ * A Día basket that already has lines stays on screen and takes nothing new.
+ * An empty basket, or any other retailer, is not this refusal.
+ */
+export function diaCartClosedMessage(
+  cart: { retailer?: string; lines?: readonly unknown[] } | undefined,
+  diaEnabled: boolean,
+): string | undefined {
+  if (diaEnabled !== false) return undefined;
+  if (cart?.retailer === 'dia' && (cart.lines?.length ?? 0) > 0) return DIA_LINES_CLOSED;
+  return undefined;
+}
+
+/** New adds go to Coto while Día is off, except the closed Día cart above. */
+export function addGoesToCoto(
+  diaEnabled: boolean,
+  cart: { retailer?: string; lines?: readonly unknown[] } | undefined,
+): boolean {
+  return diaEnabled === false && diaCartClosedMessage(cart, diaEnabled) === undefined;
+}
+
 
 /**
  * Per-turn state, sent in the user turn rather than the system prompt.
@@ -399,6 +434,8 @@ export function stateBanner(state: {
   cartUnknown?: boolean;
   /** Shown only for a Coto cart. The model names Pagar only when this is `button`. */
   pay?: 'button' | 'gate';
+  /** Día search is off. The same sentence as the add_to_cart result. */
+  diaClosed?: boolean;
 }): string {
   if (!state.retailer) {
     const known: string[] = [];
@@ -419,7 +456,8 @@ export function stateBanner(state: {
   const picked = state.order ? `, order ${state.order}` : '';
   const city = state.city ? `, ${state.city}` : '';
   const pay = state.pay === 'button' ? ', pay button' : state.pay === 'gate' ? ', pay gate' : '';
-  return `[session: ${state.retailer}, CP ${state.postalCode}${city}${picked}, ${cart}${search}${pay}]`;
+  const closed = state.diaClosed ? ` ${DIA_LINES_CLOSED}` : '';
+  return `[session: ${state.retailer}, CP ${state.postalCode}${city}${picked}, ${cart}${search}${pay}]${closed}`;
 }
 
 /**

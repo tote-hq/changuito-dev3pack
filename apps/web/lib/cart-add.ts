@@ -38,6 +38,11 @@ export type ParseCartAdd =
  * Keep `chain` and `id`. A `price`, a `name` or a `quantity` on the body
  * is dropped here, before any cart write.
  */
+/** A Día card click while Día search is off. The Coto click is unchanged. */
+export function diaChainRefused(diaEnabled: boolean, chain: 'dia' | 'coto'): boolean {
+  return diaEnabled === false && chain === 'dia';
+}
+
 export function parseCartAddBody(raw: unknown): ParseCartAdd {
   if (!raw || typeof raw !== 'object') return { ok: false, status: 400, error: 'invalid_body' };
   const body = raw as Record<string, unknown>;
@@ -82,6 +87,8 @@ export async function addCardToCart(args: {
   owner: string | null;
   compareOn: boolean;
   cotoEnabled: boolean;
+  /** Missing means Día is on. */
+  diaEnabled?: boolean;
   /**
    * A turn the store did not have. A Día id is validated by `add_to_cart`.
    * A Coto id is priced through `catalog` first.
@@ -92,6 +99,10 @@ export async function addCardToCart(args: {
   };
   call: (name: string, input: Record<string, unknown>) => Promise<CartAddCall>;
 }): Promise<CartAddResult> {
+  const diaOn = args.diaEnabled !== false;
+  if (diaChainRefused(diaOn, args.chain)) {
+    return { ok: false, status: 409, error: 'dia_disabled' };
+  }
   const diaIds = new Set(args.cache.products.keys());
   const cotoIds = new Set(Object.keys(args.cache.coto ?? {}));
   const onThisChain = args.chain === 'dia' ? diaIds.has(args.id) : Boolean(args.cache.coto?.[args.id]);
@@ -134,11 +145,15 @@ export async function addCardToCart(args: {
   const choiceOn = chainChoiceOn({
     compareOn: args.compareOn,
     cotoEnabled: args.cotoEnabled,
+    diaEnabled: diaOn,
     retailer: args.session.state.getLocation()?.retailer,
   });
   if (order !== args.chain) {
     if (order === undefined && !choiceOn && args.chain === 'dia') {
       // The session is already Día. There is no chain to record.
+    } else if (order === undefined && !choiceOn && !diaOn && args.chain === 'coto') {
+      const chosen = await args.call('choose_retailer', { retailer: 'coto' });
+      if (chosen.isError) return { ok: false, status: 409, error: 'choose_failed' };
     } else if (order === undefined && !choiceOn) {
       return { ok: false, status: 409, error: 'choose_required' };
     } else {

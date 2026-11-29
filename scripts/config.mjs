@@ -19,6 +19,8 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkRetailerSearch } from './retailer-search-config.mjs';
+
 // @next/env is CommonJS: it has no named ESM exports, so it comes in whole.
 import nextEnv from '@next/env';
 import postgres from 'postgres';
@@ -70,25 +72,7 @@ const STRING_KEYS = {
 
 /** JSON object keys with a custom validator. */
 const OBJECT_KEYS = {
-  retailer_search: (value) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return { ok: false, error: 'retailer_search must be JSON like {"order":["dia","coto"],"enabled":{"dia":true,"coto":true}}' };
-    }
-    const order = value.order;
-    const enabled = value.enabled;
-    if (!Array.isArray(order) || order.length === 0 || !order.every((r) => r === 'dia' || r === 'coto')) {
-      return { ok: false, error: 'retailer_search.order must be a non-empty array of "dia" | "coto"' };
-    }
-    if (!enabled || typeof enabled !== 'object' || typeof enabled.dia !== 'boolean' || typeof enabled.coto !== 'boolean') {
-      return { ok: false, error: 'retailer_search.enabled must be { dia: boolean, coto: boolean }' };
-    }
-    if (enabled.dia === false) {
-      return { ok: false, error: 'enabled.dia=false is rejected: Día is required to seed Solo Coto and compare' };
-    }
-    const describe = () =>
-      `search order ${order.join(' → ')}; Día ${enabled.dia ? 'on' : 'off'}, Coto ${enabled.coto ? 'on' : 'off'}`;
-    return { ok: true, describe };
-  },
+  retailer_search: checkRetailerSearch,
 };
 
 /** Never the URL itself — only enough of it to tell one database from another. */
@@ -151,6 +135,7 @@ try {
         console.error(check.error);
         process.exitCode = 2;
       } else {
+        if (check.warning) console.warn(`warning: ${check.warning}`);
         await sql`insert into config (key, value) values (${key}, ${sql.json(value)})
                   on conflict (key) do update set value = excluded.value`;
         console.log(`${key} = ${JSON.stringify(value)} on ${where(url)}${describe(key, value)}`);
