@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="560" viewBox="0 0 1240 560">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+<path d="M 0 0 L 10 5 L 0 10 z" fill="#2A1A14"/>
+</marker>
+</defs>
+<rect width="1240" height="560" fill="#FAFAF7"/>
+<text x="40" y="36" font-family="Inter, DejaVu Sans, sans-serif" font-size="20" font-weight="700" fill="#2A1A14">Shopper flow</text>
+<text x="40" y="58" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" fill="#2A1A14" fill-opacity="0.7">How the live views connect. The game is optional. No amounts are shown.</text>
+<rect x="40" y="90" width="260" height="120" rx="18" fill="#FFFFFF" stroke="rgba(42,26,20,0.18)" stroke-width="1.5"/>
+<text x="60" y="138" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="700" fill="#2A1A14">1. Shop</text>
+<text x="60" y="168" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#2A1A14" fill-opacity="0.7">sol.changuito.me</text>
+<rect x="340" y="90" width="260" height="120" rx="18" fill="#FFFFFF" stroke="rgba(42,26,20,0.18)" stroke-width="1.5"/>
+<text x="360" y="138" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="700" fill="#2A1A14">2. Sign in</text>
+<text x="360" y="168" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#2A1A14" fill-opacity="0.7">Pollar, email or Google</text>
+<rect x="640" y="90" width="260" height="120" rx="18" fill="#FFFFFF" stroke="rgba(42,26,20,0.18)" stroke-width="1.5"/>
+<text x="660" y="138" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="700" fill="#2A1A14">3. Shop chat</text>
+<text x="660" y="168" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#2A1A14" fill-opacity="0.7">Build and confirm a cart</text>
+<rect x="940" y="90" width="260" height="120" rx="18" fill="#FFF8E8" stroke="#F4B942" stroke-width="3"/>
+<text x="960" y="138" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="700" fill="#2A1A14">4. Game (optional)</text>
+<text x="960" y="168" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#2A1A14" fill-opacity="0.7">sol.changuito.me/game</text>
+<rect x="640" y="320" width="260" height="120" rx="18" fill="#FFFFFF" stroke="rgba(42,26,20,0.18)" stroke-width="1.5"/>
+<text x="660" y="368" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="700" fill="#2A1A14">5. Pay link</text>
+<text x="660" y="398" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#2A1A14" fill-opacity="0.7">pay.changuito.me</text>
+<rect x="940" y="320" width="260" height="120" rx="18" fill="#FDEEE9" stroke="#E07A5F" stroke-width="3"/>
+<text x="960" y="368" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="700" fill="#2A1A14">6. Lock</text>
+<text x="960" y="398" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#2A1A14" fill-opacity="0.7">Solana devnet custody</text>
+<line x1="302" y1="150.0" x2="338" y2="150.0" stroke="#2A1A14" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="602" y1="150.0" x2="638" y2="150.0" stroke="#2A1A14" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="902" y1="150.0" x2="938" y2="150.0" stroke="#2A1A14" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="770.0" y1="212" x2="770.0" y2="318" stroke="#2A1A14" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="1070.0,212 1070.0,265.0 870,265.0" fill="none" stroke="#2A1A14" stroke-width="2.5"/>
+<line x1="870" y1="265.0" x2="870" y2="318" stroke="#2A1A14" stroke-width="2.5" marker-end="url(#arrow)"/>
+<line x1="902" y1="380.0" x2="938" y2="380.0" stroke="#2A1A14" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="40" y="500" font-family="Inter, DejaVu Sans, sans-serif" font-size="12" fill="#2A1A14" fill-opacity="0.7">After the pay link is funded, the shopper locks USDC in the custody program until settle or refund.</text>
+</svg>
