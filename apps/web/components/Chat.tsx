@@ -1406,6 +1406,7 @@ function ChatCore({
           postalCode={state.snapshot?.location?.postalCode}
           city={state.snapshot?.city}
           onLock={cotoDemoRef.current ? async () => true : () => lockCustody()}
+          demo={cotoDemoRef.current}
           onClose={() => setCotoModal(null)}
         />
       ) : null}

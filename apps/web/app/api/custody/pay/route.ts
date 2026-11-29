@@ -1,9 +1,10 @@
-import { requireHuman } from '@/lib/human-gate';
-import { readSessionUser, sessionMismatchResponse } from '@/lib/session-match';
-import { asSimulatedCotoPurchase, settleBasis } from '@/lib/checkout/coto-guard';
-import { checkoutStore } from '@/lib/checkout/store';
-import { bytesToHex, orderIdForCart } from '@/lib/custody';
-import { markClosed, rowForCart } from '@/lib/custody-db';
+import { requireHuman } from '../../../../lib/human-gate.ts';
+import { readSessionUser, sessionMismatchResponse } from '../../../../lib/session-match.ts';
+import { asSimulatedCotoPurchase, settleBasis } from '../../../../lib/checkout/coto-guard.ts';
+import { checkoutStore, type CheckoutRecord } from '../../../../lib/checkout/store.ts';
+import { demoCheckout } from '../../../../lib/config.ts';
+import { bytesToHex, orderIdForCart } from '../../../../lib/custody.ts';
+import { markClosed, rowForCart } from '../../../../lib/custody-db.ts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,42 @@ export async function POST(req: Request): Promise<Response> {
   const cartId = typeof body?.cartId === 'string' ? body.cartId : '';
   if (!cartId.startsWith('coto-')) return Response.json({ error: 'bad_request' }, { status: 400 });
   const orderId = bytesToHex(orderIdForCart(cartId));
+  if (await demoCheckout()) {
+    const fulfillment: CheckoutRecord['fulfillment'] =
+      body?.fulfillment === 'pickup' ? 'pickup' : body?.fulfillment === 'home' ? 'home' : undefined;
+    const city = typeof body?.city === 'string' ? body.city.trim() : '';
+    const postal = typeof body?.postal === 'string' ? body.postal.trim() : '';
+    const existing = await checkoutStore().get(orderId);
+    const base: CheckoutRecord =
+      existing && existing.buyer === user.address && existing.cartId === cartId
+        ? existing
+        : {
+            settlement: 'solana',
+            cartId,
+            orderId,
+            buyer: user.address,
+            amount: '0',
+            amountCents: 0,
+            basketHash: '',
+            arsPerUsd: 0,
+            totalDisplay: '',
+            retailer: 'coto',
+            lines: [],
+            handoffUrl: null,
+            createdAt: Date.now(),
+          };
+    if (fulfillment) base.fulfillment = fulfillment;
+    if (city) base.city = city;
+    if (postal) base.postalCode = postal;
+    const simulated = asSimulatedCotoPurchase(base);
+    await checkoutStore().set(simulated);
+    return Response.json({
+      ok: true,
+      paid: true,
+      orderId: simulated.orderId,
+      settleBasis: settleBasis(simulated),
+    });
+  }
   const rec = await checkoutStore().get(orderId);
   if (!rec || rec.settlement !== 'solana' || rec.buyer !== user.address || rec.cartId !== cartId) {
     return Response.json({ error: 'not_found' }, { status: 404 });

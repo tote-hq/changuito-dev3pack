@@ -24,6 +24,7 @@ export function CotoRealModal({
   onClose,
   onLock,
   resumeOnly = false,
+  demo = false,
 }: {
   cart: Cart;
   sessionId: string;
@@ -34,6 +35,8 @@ export function CotoRealModal({
   onLock?: () => Promise<boolean>;
   /** Resume the open order only. Never quote, lock, or show the address form. */
   resumeOnly?: boolean;
+  /** `demo_checkout`: Pay skips address checks and settles without a lock. */
+  demo?: boolean;
 }) {
   const lang = useLang();
   const wallet = useWallet();
@@ -210,9 +213,14 @@ export function CotoRealModal({
           postal,
         }),
       });
-      const body = (await res.json()) as { error?: string; note?: string | null; orderId?: string };
+      const body = (await res.json()) as { error?: string; note?: string | null; orderId?: string; paid?: boolean };
       if (!res.ok) {
         setError(body.error ?? copy.failed);
+        return;
+      }
+      if (body.paid) {
+        setNote(copy.paid);
+        window.setTimeout(() => onClose(), 700);
         return;
       }
       if (body.orderId) setOrderId(body.orderId);
@@ -343,7 +351,11 @@ export function CotoRealModal({
             className="btn btn-pay"
             data-testid="coto-real-pay"
             style={{ minHeight: 44, minWidth: 44 }}
-            disabled={busy || !city.trim() || !postal.trim() || (fulfillment === 'home' && (!street.trim() || !number.trim()))}
+            disabled={
+              busy ||
+              (!demo &&
+                (!city.trim() || !postal.trim() || (fulfillment === 'home' && (!street.trim() || !number.trim()))))
+            }
             onClick={() => void payHeld()}
           >
             {lang === 'en' ? 'Pay' : 'Pagar'}
@@ -529,6 +541,7 @@ function modalCopy(lang: Lang) {
       signIn: 'Sign in to pay.',
       pending: 'We received the wallet approval and we are still confirming the lock.',
       working: 'We are placing the Coto order.',
+      paid: 'Paid',
       done: (id: string) => (id ? `Coto order ${id} is placed.` : 'The Coto order is placed.'),
       resumeGone: 'This order is no longer open. Start a new chat to order something else.',
     };
@@ -560,6 +573,7 @@ function modalCopy(lang: Lang) {
     signIn: 'Iniciá sesión para pagar.',
     pending: 'Recibimos la aprobación de tu billetera y todavía estamos confirmando el bloqueo.',
     working: 'Estamos haciendo el pedido en Coto.',
+    paid: 'Pagado',
     done: (id: string) => (id ? `Pedido de Coto ${id} listo.` : 'El pedido de Coto quedó listo.'),
     resumeGone: 'Este pedido ya no está abierto. Empezá un chat nuevo para pedir otra cosa.',
   };
