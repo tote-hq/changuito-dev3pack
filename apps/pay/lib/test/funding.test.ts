@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CONCEPT, openFunding, statusCopy, UNAVAILABLE_COPY, type Row } from '../funding.ts';
+import { CONCEPT, fallbackUsdc, openFunding, statusCopy, UNAVAILABLE_COPY, type Row } from '../funding.ts';
 import { rampFromEnv, type Ramp } from '../ramp.ts';
 
 const WALLET = '57NLdwkHrqRrmydcVzWLQup4D5yRuC6W4MHqYeuYUgFi';
@@ -109,7 +109,7 @@ test('a quote of 5.01 is over_limit and writes no ticket', async () => {
   assert.equal(opened.patch, null);
 });
 
-test('a quote that returns 500 is unavailable and the log does not leak secrets', async () => {
+test('a quote that returns 500 falls back and the log does not leak secrets', async () => {
   const warnings: unknown[][] = [];
   const original = console.warn;
   console.warn = (...args: unknown[]) => {
@@ -121,10 +121,13 @@ test('a quote that returns 500 is unavailable and the log does not leak secrets'
       return jsonResponse(200, {});
     });
     assert.ok(client);
-    const opened = await openFunding(row(), WALLET, now, client);
-    assert.equal(opened.view.kind, 'unavailable');
-    assert.equal(opened.patch, null);
+    const amount = 1500;
+    const opened = await openFunding(row({ amount_ars: amount }), WALLET, now, client);
+    assert.equal(opened.view.kind, 'pay');
+    if (opened.view.kind === 'pay') assert.equal(opened.view.quotedUsdc, fallbackUsdc(amount));
+    assert.equal(opened.patch?.status, 'quoted');
     const flat = JSON.stringify(warnings);
+    assert.match(flat, /pay\.quote_fallback reason=ramp_error:500:upstream/);
     assert.equal(flat.includes(TOKEN), false);
     assert.equal(flat.includes(WALLET), false);
     assert.equal(flat.includes(USER), false);
@@ -174,6 +177,41 @@ test('a cart below the minimum says so and writes no ticket', async () => {
   });
   const opened = await openFunding(row(), WALLET, now, client);
   assert.deepEqual(opened, { view: { kind: 'under_minimum' }, patch: null });
+});
+
+test('a quote error falls back to the demo rate and never calls an order', async () => {
+  const calls: string[] = [];
+  const client: Ramp = {
+    async routes() {
+      calls.push('routes');
+      return { ok: true };
+    },
+    async linkWallet() {
+      calls.push('linkWallet');
+      return { ok: true };
+    },
+    async quote() {
+      calls.push('quote');
+      return { ok: false, reason: 'ramp_error:500:INTERNAL_SERVER_ERROR' };
+    },
+  };
+  assert.equal('order' in client, false);
+  const amount = 3000;
+  const opened = await openFunding(row({ amount_ars: amount }), WALLET, now, client);
+  assert.equal(opened.view.kind, 'pay');
+  if (opened.view.kind === 'pay') assert.equal(opened.view.quotedUsdc, fallbackUsdc(amount));
+  assert.equal(opened.patch?.status, 'quoted');
+  assert.equal(opened.patch?.ramp_order_id, `sim-${row().id}`);
+  assert.deepEqual(calls, ['routes', 'linkWallet', 'quote']);
+});
+
+test('a missing ramp still opens the simulated ticket', async () => {
+  const amount = 3000;
+  const opened = await openFunding(row({ amount_ars: amount }), WALLET, now, null);
+  assert.equal(opened.view.kind, 'pay');
+  if (opened.view.kind === 'pay') assert.equal(opened.view.quotedUsdc, fallbackUsdc(amount));
+  assert.equal(opened.patch?.status, 'quoted');
+  assert.equal(opened.patch?.ramp_link, null);
 });
 
 test('paid copy tells the payer they can close the page', () => {
