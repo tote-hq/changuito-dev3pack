@@ -983,6 +983,16 @@
   font-weight: 700;
   color: var(--espresso);
 }
+.chg-game-root .link-retry {
+  font: inherit;
+  font-weight: 800;
+  color: var(--espresso);
+  background: none;
+  border: 0;
+  padding: 4px 2px;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .chg-game-root a:focus-visible,
 .chg-game-root button:focus-visible {
   outline: 3px solid var(--espresso);

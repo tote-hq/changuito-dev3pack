@@ -6,6 +6,7 @@ import { GAME_ASSETS } from '../../lib/game/assets.ts';
 import { STEP_MS, isDirection, type Direction } from '../../lib/game/constants.ts';
 import { SHOP_URL, gameCopy } from '../../lib/game/copy.ts';
 import { applyMove, createRun, type Run } from '../../lib/game/engine.ts';
+import { submitRun } from '../../lib/game/finish-client.ts';
 import { postGameMessage, type GamePrizeMessage } from '../../lib/game/messages.ts';
 import { PRIZE_CATEGORIES, type PrizeCategoryId } from '../../lib/game/prizes.ts';
 import type { GhostTape } from '../../lib/game/store.ts';
@@ -513,7 +514,8 @@ export function PlayRunner({
   const leanTimer = useRef(0);
   const [view, setView] = useState<GameView | null>(null);
   const roll = useRoll(view?.step ?? 0, phase === 'playing', reduced);
-  const [verified, setVerified] = useState(false);
+  const [saveState, setSaveState] = useState<'saving' | 'saved' | 'failed'>('saving');
+  const verified = saveState === 'saved';
   const [category, setCategory] = useState<PrizeCategoryId>('yerba');
   const [previewSeed, setPreviewSeed] = useState(initialGhost?.seed ?? seed ?? '');
   const [previewScore, setPreviewScore] = useState(initialGhost?.score ?? 0);
@@ -665,36 +667,24 @@ export function PlayRunner({
 
   async function finish(run: Run) {
     const meta = metaRef.current;
-    try {
-      const res = await fetch('/api/game/finish', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: 'application/json',
-          authorization: `Bearer ${meta.apiKey}`,
-        },
-        body: JSON.stringify({ moves: run.moves }),
-      });
-      const json = (await res.json()) as Record<string, unknown>;
-      if (!res.ok) {
-        setVerified(false);
-        report(asView({ ...json, status: run.status, score: run.score, gameId: meta.gameId, seed: meta.seed }), false);
-        return;
-      }
-      const official = asView(json);
-      setView(official);
-      setVerified(true);
-      report(official, true);
-    } catch {
-      setVerified(false);
+    setSaveState('saving');
+    const outcome = await submitRun(meta.apiKey, run.moves);
+    if (!outcome.ok) {
+      setSaveState('failed');
+      report(asView({ ...outcome.json, status: run.status, score: run.score, gameId: meta.gameId, seed: meta.seed }), false);
+      return;
     }
+    const official = asView(outcome.json);
+    setView(official);
+    setSaveState('saved');
+    report(official, true);
   }
 
   async function begin() {
     if (starting.current) return;
     starting.current = true;
     setPhase('loading');
-    setVerified(false);
+    setSaveState('saving');
     setLive('');
     try {
       const res = await fetch('/api/game/start', {
@@ -874,11 +864,19 @@ export function PlayRunner({
                 </div>
               </div>
             ) : null}
-            {!verified ? <p className="alert" role="alert">{gameCopy.saveFail}</p> : null}
+            {saveState === 'saving' ? <p className="alert" role="status" data-testid="game-saving">{gameCopy.saving}</p> : null}
+            {saveState === 'failed' ? (
+              <p className="alert" role="alert" data-testid="game-save-fail">
+                {gameCopy.saveFail}{' '}
+                <button type="button" className="link-retry" data-testid="game-save-retry" onClick={() => { const run = runRef.current; if (run) void finish(run); }}>
+                  {gameCopy.saveRetry}
+                </button>
+              </p>
+            ) : null}
           </div>
           <div className="result-actions">
             {embed ? (
-              <button type="button" className="cta wide" data-testid="game-go-shop" onClick={goShop}>
+              <button type="button" className="cta wide" data-testid="game-go-shop" disabled={saveState === 'saving'} onClick={goShop}>
                 {gameCopy.goShop}
               </button>
             ) : (
