@@ -7,6 +7,7 @@
  * thin wrapper around this function: a native wallet route is allowed
  * through here, and the route handler still has to authenticate it.
  */
+import { isOpenChat } from './api-limits.ts';
 import { isCompareProbe } from './compare-probe.ts';
 import { isGameApi } from './game/gate.ts';
 import { isCheckoutServiceCallback } from './service-callback.ts';
@@ -48,6 +49,8 @@ export async function apiHumanDecision(
   if (isCheckoutServiceCallback(path, req.method)) return { kind: 'allow' };
   // The minute is a public discrete-step game. The shopper gate stays on every other route.
   if (isGameApi(path)) return { kind: 'allow' };
+  // The chat is open to any client. Rate limits and the chat budget cap its cost.
+  if (isOpenChat(path, req.method)) return { kind: 'allow' };
 
   const ua = req.headers.get('user-agent') ?? '';
   if (AI_BOT_UA.test(ua)) return { kind: 'bot' };

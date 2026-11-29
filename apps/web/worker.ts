@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import handler from "vinext/server/fetch-handler";
 
+import { installRateLimiters } from "./lib/api-limits.ts";
 import { applyContractIdBindings } from "./lib/contract-ids.ts";
 import { sweepCustodyRefunds } from "./lib/custody-sweep.ts";
 import { runInDbRequest } from "./lib/db.ts";
@@ -30,6 +31,8 @@ function applyRequestEnv(cfEnv: unknown): void {
   // Contract ids are runtime bindings. Copy them before the handler reads
   // them, and do not bake the values into this file.
   applyContractIdBindings(cfEnv);
+  // The per-address rate limiters the middleware and the chat read.
+  installRateLimiters(cfEnv);
   applyRpcUrlBindings(cfEnv);
 }
 

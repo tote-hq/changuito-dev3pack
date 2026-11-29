@@ -117,11 +117,17 @@ describe('game API', () => {
       headers: { 'user-agent': 'curl/8.4.0', 'content-type': 'application/json' },
     });
     assert.deepEqual(await apiHumanDecision(game, CLOSED), { kind: 'allow' });
-    const shop = new Request('https://app.changuito.me/api/chat', {
+    const shop = new Request('https://app.changuito.me/api/checkout/start', {
       method: 'POST',
       headers: { 'user-agent': 'curl/8.4.0' },
     });
     assert.equal((await apiHumanDecision(shop, CLOSED)).kind, 'bot');
+    // The chat is open to any client. Limits and the chat budget cap its cost.
+    const chat = new Request('https://app.changuito.me/api/chat', {
+      method: 'POST',
+      headers: { 'user-agent': 'curl/8.4.0' },
+    });
+    assert.deepEqual(await apiHumanDecision(chat, CLOSED), { kind: 'allow' });
   });
 });
 

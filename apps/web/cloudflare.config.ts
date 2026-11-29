@@ -46,6 +46,16 @@ const cotoReal = {
   COTO_REAL_ENABLED: bindings.text("1"),
 };
 
+// Per-address request limits on /api, counted by Workers Rate Limiting. The
+// numbers match RATE_PER_MINUTE in lib/api-limits.ts (a test checks they do).
+// These are Worker bindings only. They change no zone or dashboard setting.
+const rateLimits = {
+  RATE_CHAT: bindings.rateLimit({ namespace: "52101", simple: { limit: 8, period: 60 } }),
+  RATE_SENSITIVE: bindings.rateLimit({ namespace: "52102", simple: { limit: 30, period: 60 } }),
+  RATE_GAME: bindings.rateLimit({ namespace: "52103", simple: { limit: 1500, period: 60 } }),
+  RATE_API: bindings.rateLimit({ namespace: "52104", simple: { limit: 240, period: 60 } }),
+};
+
 // Which Postgres this Worker reaches is a decision, not a default: the
 // database is a privacy boundary between the two apps. No id, no binding, and
 // the app runs without a database the way a fresh clone does.
@@ -88,6 +98,7 @@ export default defineConfig({
       ...contractIds,
       ...rpcUrls,
       ...cotoReal,
+      ...rateLimits,
       ...publicEnv,
     },
   }),
