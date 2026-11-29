@@ -1,4 +1,3 @@
-import { USDC_MINT } from '@/lib/funding-link';
 import { readSessionUser } from '@/lib/session-match';
 import { chainFlags } from '@/lib/config';
 import {
@@ -7,7 +6,6 @@ import {
   latestCustodySignature,
   selectedChain,
 } from '@/lib/custody';
-import { solLamports, usdcBaseUnits } from '@/lib/custody-chain';
 import { rowForCart } from '@/lib/custody-db';
 
 export const runtime = 'nodejs';
@@ -20,17 +18,17 @@ const EMPTY = {
   status: null,
   signature: null,
   lockAmount: null,
+  programId: null,
   usdcBase: null,
   solLamports: null,
 };
 
-/** Reads the row and the balances. It never writes a custody status. */
+/** Reads the custody row. It does not call Solana and it never writes a status. */
 export async function GET(req: Request): Promise<Response> {
   const user = await readSessionUser(req);
   if (!user.ok) return Response.json(EMPTY);
   const url = new URL(req.url);
   const cartId = url.searchParams.get('cartId') ?? '';
-  const wallet = url.searchParams.get('wallet') ?? '';
   const centavos = Number(url.searchParams.get('centavos'));
   const flags = await chainFlags();
   const chain = selectedChain(flags, null);
@@ -43,18 +41,6 @@ export async function GET(req: Request): Promise<Response> {
   if (configured && Number.isSafeInteger(centavos) && centavos > 0) {
     const base = arsCentavosToUsdcBase(centavos, rate);
     lockAmount = base === null ? null : base.toString();
-  }
-  let usdcBase: string | null = null;
-  let lamports: number | null = null;
-  if (configured && chain === 'solana' && wallet) {
-    try {
-      const base = await usdcBaseUnits(rpcUrl, wallet, USDC_MINT);
-      usdcBase = base === null ? null : base.toString();
-      lamports = await solLamports(rpcUrl, wallet);
-    } catch {
-      usdcBase = null;
-      lamports = null;
-    }
   }
   return Response.json({
     chain,
@@ -70,7 +56,8 @@ export async function GET(req: Request): Promise<Response> {
         })
       : null,
     lockAmount,
-    usdcBase,
-    solLamports: lamports,
+    programId: programId || null,
+    usdcBase: null,
+    solLamports: null,
   });
 }

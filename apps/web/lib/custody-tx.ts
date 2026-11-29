@@ -177,6 +177,29 @@ export function decodeLock(transaction: string, programId: string): DecodedLock 
   return null;
 }
 
+/**
+ * The first signature must be Ed25519 by `buyer` over the message bytes.
+ * WebCrypto only: this does not ask a Solana RPC.
+ */
+export async function verifyLockSignature(transaction: string, buyer: Uint8Array): Promise<boolean> {
+  if (buyer.length !== 32) return false;
+  let wire: Uint8Array;
+  try {
+    wire = Uint8Array.from(Buffer.from(transaction, 'base64'));
+  } catch {
+    return false;
+  }
+  if (wire.length < 1 + 64 + 3 || wire[0] !== 1) return false;
+  const signature = wire.slice(1, 65);
+  const message = wire.slice(1 + 64);
+  try {
+    const key = await crypto.subtle.importKey('raw', buyer.slice(), { name: 'Ed25519' }, false, ['verify']);
+    return await crypto.subtle.verify('Ed25519', key, signature, message);
+  } catch {
+    return false;
+  }
+}
+
 export function findProgramAddress(seeds: Uint8Array[], programId: Uint8Array): { address: Uint8Array; bump: number } {
   for (let bump = 255; bump >= 0; bump -= 1) {
     const hash = createHash('sha256');

@@ -8,21 +8,20 @@ import {
   basketHashForCard,
   bytesEqual,
   bytesToHex,
-  confirmedCustodyStatus,
   custodySecretsReady,
   orderIdForCart,
 } from '@/lib/custody';
-import { fetchVault, sendConfirmed } from '@/lib/custody-chain';
 import { parseCustodyCartBody, withServerCart } from '@/lib/custody-cart';
 import { markClosed, writeLocked } from '@/lib/custody-db';
-import { decodeLock } from '@/lib/custody-tx';
+import { decodeLock, verifyLockSignature } from '@/lib/custody-tx';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Broadcasts a transaction the buyer already signed, then reads the vault.
- * The row becomes locked only when that account matches. The body has no status.
+ * The Worker does not read the vault. The browser confirms the vault before it
+ * reports, and this route checks that the signed bytes are this basket's lock
+ * by this buyer. The body has no status.
  */
 export async function POST(req: Request): Promise<Response> {
   const gated = await requireHuman(req);
@@ -62,25 +61,11 @@ export async function POST(req: Request): Promise<Response> {
         !bytesEqual(decoded.signer, buyer) ||
         !bytesEqual(decoded.orderId, orderId) ||
         decoded.amount !== amount ||
-        !bytesEqual(decoded.basket, basket)
+        !bytesEqual(decoded.basket, basket) ||
+        !(await verifyLockSignature(transaction, buyer))
       ) {
         return { error: 'mismatch' as const };
       }
-      try {
-        await sendConfirmed(rpcUrl, transaction);
-      } catch {
-        // A retry after a confirmed send still has to read the vault.
-      }
-      let matched = false;
-      for (let i = 0; i < 8; i += 1) {
-        const vault = await fetchVault({ SOLANA_ESCROW_ID: programId, SOLANA_RPC_URL: rpcUrl }, orderId);
-        if (confirmedCustodyStatus(vault, { amount, basket, buyer }) === 'locked') {
-          matched = true;
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
-      if (!matched) return { error: 'unconfirmed' as const };
       await writeLocked({
         cartId: cart.cartId,
         orderIdHex: bytesToHex(orderId),

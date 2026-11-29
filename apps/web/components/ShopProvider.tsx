@@ -99,6 +99,12 @@ interface ShopValue {
   /** Open Coto order the resume route confirmed for this read-only chat, or null. */
   cotoResumeOrderId: string | null;
   setCotoResumeOrderId: (next: string | null) => void;
+  /** True while the checkout click is locking USDC, so the rail cannot ask for a second signature. */
+  custodyLocking: boolean;
+  setCustodyLocking: (next: boolean) => void;
+  /** Fee or insufficient copy from the checkout click. The rail is not a child of the chat. */
+  custodyNotice: string | null;
+  setCustodyNotice: (next: string | null) => void;
 }
 
 const ShopContext = createContext<ShopValue | null>(null);
@@ -118,6 +124,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [dualCheckout, setDualCheckout] = useState(false);
   const [cotoAdmission, setCotoAdmission] = useState<'pending' | 'failed' | 'allowed' | 'denied'>('pending');
   const [cotoResumeOrderId, setCotoResumeOrderId] = useState<string | null>(null);
+  const [custodyLocking, setCustodyLocking] = useState(false);
+  const [custodyNotice, setCustodyNotice] = useState<string | null>(null);
   const requestPay = useCallback(() => setPayRequest((n) => n + 1), []);
 
   // After hydration, never during render: reading storage while rendering
@@ -289,11 +297,15 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       setCotoAdmission,
       cotoResumeOrderId,
       setCotoResumeOrderId,
+      custodyLocking,
+      setCustodyLocking,
+      custodyNotice,
+      setCustodyNotice,
     }),
     [
       chats, activeChatId, cart, handoffUrl, orderState, receipt, readOnly,
       publish, openChat, newChat, forgetChat, settle, request, ack, historyOpen,
-      payRequest, requestPay, dualCheckout, cotoAdmission, cotoResumeOrderId,
+      payRequest, requestPay, dualCheckout, cotoAdmission, cotoResumeOrderId, custodyLocking, custodyNotice,
     ],
   );
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -13,15 +13,18 @@ import {
   cartAfterRefund,
   cartChangeBlocked,
   confirmedCustodyStatus,
+  cotoPayHeld,
   dueForRefund,
   lockedCartMessage,
   orderIdForCart,
   parseVaultAccount,
   reissuedCotoCartId,
+  solanaPayEnabled,
+  type CustodyStatus,
   type ParsedVault,
 } from '../custody.ts';
-import { buildLockTransaction, decodeLock, isOnCurve } from '../custody-tx.ts';
-import { RESOLVER, TREASURY } from '../funding-link.ts';
+import { attachSignature, buildLockTransaction, decodeLock, isOnCurve, verifyLockSignature } from '../custody-tx.ts';
+import { base58Encode, RESOLVER, TREASURY } from '../funding-link.ts';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 
@@ -128,6 +131,56 @@ describe('lock transaction', () => {
     assert.equal(Buffer.from(decoded.basket).toString('hex'), Buffer.from(basket).toString('hex'));
   });
 });
+
+describe('coto pay held', () => {
+  it('leaves Proceed to checkout on before the vault is locked, and holds it after', () => {
+    assert.equal(solanaPayEnabled('solana', null), true);
+    assert.equal(solanaPayEnabled('solana', 'locked'), true);
+    assert.equal(solanaPayEnabled('solana', 'paying'), false);
+    assert.equal(solanaPayEnabled('solana', 'settled'), false);
+    assert.equal(solanaPayEnabled('solana', 'refunded'), false);
+    const held = (status: CustodyStatus | null, locking = false) =>
+      cotoPayHeld({ coto: true, chain: 'solana', status, locking });
+    assert.equal(held(null), false);
+    assert.equal(held('locked'), false);
+    assert.equal(held('paying'), true);
+    assert.equal(held('settled'), true);
+    assert.equal(held('refunded'), true);
+    assert.equal(held(null, true), true);
+    assert.equal(held('locked', true), true);
+    assert.equal(cotoPayHeld({ coto: false, chain: 'solana', status: 'paying', locking: true }), false);
+    assert.equal(cotoPayHeld({ coto: false, chain: 'solana', status: null, locking: false }), false);
+    assert.equal(cotoPayHeld({ coto: true, chain: null, status: null, locking: false }), false);
+  });
+});
+
+describe('verifyLockSignature', () => {
+  it('accepts the buyer key and rejects another key or a flipped message byte', async () => {
+    const buyerKey = generateKeyPairSync('ed25519');
+    const buyer = rawEd25519(buyerKey.publicKey);
+    const built = buildLockTransaction({
+      programId: TREASURY,
+      buyer: base58Encode(buyer),
+      orderId: orderIdForCart('coto-sig'),
+      amount: 667n,
+      basket: basketHashForCard('print'),
+      recentBlockhash: new Uint8Array(32).fill(7),
+    });
+    const signature = sign(null, Buffer.from(built.message), buyerKey.privateKey);
+    const signed = attachSignature(built.transaction, new Uint8Array(signature));
+    assert.equal(await verifyLockSignature(signed, buyer), true);
+    const other = rawEd25519(generateKeyPairSync('ed25519').publicKey);
+    assert.equal(await verifyLockSignature(signed, other), false);
+    const wire = Buffer.from(signed, 'base64');
+    wire[70] = wire[70]! ^ 0xff;
+    assert.equal(await verifyLockSignature(wire.toString('base64'), buyer), false);
+  });
+});
+
+function rawEd25519(publicKey: ReturnType<typeof generateKeyPairSync>['publicKey']): Uint8Array {
+  const spki = publicKey.export({ type: 'spki', format: 'der' });
+  return new Uint8Array(spki.subarray(spki.length - 32));
+}
 
 function lockedVault(input: { buyer: Uint8Array; basket: Uint8Array; amount: bigint }): ParsedVault {
   const data = new Uint8Array(105);
