@@ -67,6 +67,7 @@ export interface HistoryCopy {
   /** Group label for language and account deletion at the bottom of the menu. */
   settingsAria: string;
   deleteAccount: string;
+  playGame: string;
   /** The chip on a row. `none` has no chip at all, so it is not here. */
   open: string;
   paid: string;
@@ -384,6 +385,7 @@ const ES: UiCopy = {
     toggleAria: 'Menú',
     settingsAria: 'Ajustes',
     deleteAccount: 'Eliminar cuenta',
+    playGame: 'Jugá vs. un Changuito de IA',
     open: 'En curso',
     paid: 'Pagado',
   },
@@ -659,6 +661,7 @@ const EN: UiCopy = {
     toggleAria: 'Menu',
     settingsAria: 'Settings',
     deleteAccount: 'Delete account',
+    playGame: 'Play',
     open: 'In progress',
     paid: 'Paid',
   },

@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 import { PUBLIC_LEGAL, SUPPORT_EMAIL } from '@changuito/trust';
 
+import { GAME_TITLE } from '../game/title.ts';
+import { uiCopy } from '../ui-copy.ts';
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('the shopper footer and the in-app privacy page link out to the public legal pages', () => {
@@ -25,9 +28,14 @@ test('the shopper footer and the in-app privacy page link out to the public lega
 
   const menu = readFileSync(join(root, 'components/HistoryRail.tsx'), 'utf8');
   assert.match(menu, /PUBLIC_LEGAL\.deletion/);
+  assert.match(menu, /href="\/game"/);
+  assert.match(menu, /data-testid="play-game"/);
   assert.match(menu, /<LangToggle \/>/);
+  assert.match(menu, /copy\.playGame/);
   assert.match(menu, /copy\.deleteAccount/);
   assert.match(menu, /copy\.settingsAria/);
+  assert.equal(uiCopy('es').history.playGame, GAME_TITLE);
+  assert.equal(uiCopy('en').history.playGame, 'Play');
 
   const privacy = readFileSync(join(root, 'app/privacidad/page.tsx'), 'utf8');
   assert.match(privacy, /mailto:\$\{SUPPORT_EMAIL\}/);

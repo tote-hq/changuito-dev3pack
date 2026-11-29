@@ -108,6 +108,9 @@ export function HistoryRail({ open, onClose }: { open: boolean; onClose: () => v
         </div>
 
         <nav className="rail-history-tools" aria-label={copy.settingsAria}>
+          <a className="rail-tool-link" href="/game" data-testid="play-game">
+            {copy.playGame}
+          </a>
           <a
             className="rail-tool-link"
             href={inLang(lang, PUBLIC_LEGAL.deletion)}
