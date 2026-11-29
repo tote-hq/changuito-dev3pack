@@ -26,6 +26,7 @@ export function CartCard({
   onLock,
   locking,
   onRefunded,
+  lockNotice,
 }: {
   cart: Cart;
   handoffUrl?: string;
@@ -37,6 +38,7 @@ export function CartCard({
   onLock?: () => void;
   locking?: boolean;
   onRefunded?: () => void;
+  lockNotice?: string | null;
 }) {
   const lang = useLang();
   const copy = uiCopy(lang).cart;
@@ -45,7 +47,7 @@ export function CartCard({
   const store = RETAILER_NAMES[cart.retailer] ?? cart.retailer;
   const coto = cart.retailer === 'coto';
   const custody = useCustodyView(coto ? cart : null);
-  const payHeld = coto && cotoGate === 'pay' && custodyPayHeld(custody, true);
+  const payHeld = coto && cotoGate === 'pay' && custodyPayHeld(custody, true, locking === true);
   const title = coto ? copy.cotoTitle : cart.retailer === 'dia' ? copy.diaTitle : copy.title;
   return (
     <section className="cart" aria-label={copy.aria} data-testid={coto ? 'cart-coto' : 'cart-card'}>
@@ -88,6 +90,11 @@ export function CartCard({
           </p>
         ) : null}
         {coto ? <CustodyStatusLine cart={cart} view={custody} live={custodyLive} onRefunded={onRefunded} /> : null}
+        {lockNotice ? (
+          <p className="cart-warn" data-testid="custody-lock-notice" role="status">
+            {lockNotice}
+          </p>
+        ) : null}
         <div className="cart-actions">
           {onPay && !coto ? (
             <button type="button" className="btn btn-pay" onClick={() => onPay(cart)}>

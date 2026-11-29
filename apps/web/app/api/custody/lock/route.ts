@@ -1,3 +1,4 @@
+import { base58Decode } from '@/lib/funding-link';
 import { requireHuman } from '@/lib/human-gate';
 import { readSessionUser, sessionMismatchResponse } from '@/lib/session-match';
 import { chainFlags } from '@/lib/config';
@@ -10,21 +11,23 @@ import {
 } from '@/lib/custody';
 import { statusForCart } from '@/lib/custody-db';
 import { parseCustodyCartBody, withServerCart } from '@/lib/custody-cart';
-import { recentBlockhash } from '@/lib/custody-chain';
 import { buildLockTransaction } from '@/lib/custody-tx';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Builds an unsigned v0 lock. It does not broadcast and it does not set a status. */
+/** Builds an unsigned v0 lock from the browser's blockhash. It does not broadcast and it does not set a status. */
 export async function POST(req: Request): Promise<Response> {
   const gated = await requireHuman(req);
   if (gated) return gated;
   const user = await readSessionUser(req);
   if (!user.ok && user.mismatch) return sessionMismatchResponse(req);
   if (!user.ok) return Response.json({ error: 'sign_in' }, { status: 401 });
-  const parsed = parseCustodyCartBody(await req.json().catch(() => null));
+  const raw = await req.json().catch(() => null);
+  const parsed = parseCustodyCartBody(raw);
   if (!parsed.ok) return Response.json({ error: 'bad_request' }, { status: 400 });
+  const recent = blockhashBytes(raw);
+  if (!recent) return Response.json({ error: 'bad_request' }, { status: 400 });
   const programId = process.env.SOLANA_ESCROW_ID?.trim() ?? '';
   const rpcUrl = process.env.SOLANA_RPC_URL?.trim() ?? '';
   const rate = process.env.USDC_ARS_RATE?.trim() ?? '';
@@ -45,7 +48,7 @@ export async function POST(req: Request): Promise<Response> {
         orderId: orderIdForCart(cart.cartId),
         amount,
         basket: basketHashForCard(print),
-        recentBlockhash: await recentBlockhash(rpcUrl),
+        recentBlockhash: recent,
       });
       return { transaction: built.transaction };
     });
@@ -53,5 +56,17 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ transaction: result.transaction });
   } catch {
     return Response.json({ error: 'cart' }, { status: 503 });
+  }
+}
+
+function blockhashBytes(raw: unknown): Uint8Array | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = (raw as { recentBlockhash?: unknown }).recentBlockhash;
+  if (typeof value !== 'string' || value.length === 0) return null;
+  try {
+    const bytes = base58Decode(value);
+    return bytes.length === 32 ? bytes : null;
+  } catch {
+    return null;
   }
 }

@@ -5,9 +5,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Cart } from '@changuito/mcp/types';
 
 import { starters } from '../lib/agent/prompt';
+import { cardPrint } from '../lib/agent/render-tools';
 import { cotoPayGate } from '../lib/checkout/coto-pay-gate.ts';
+import { openFailureMessage } from '../lib/checkout/failure.ts';
 import { cotoPayOpen, cotoResumeProbe, cotoSessionFor, restoreActiveChat } from '../lib/checkout/coto-pay-open.ts';
+import { basketHashForCard, confirmedCustodyStatus, custodyLineText, orderIdForCart } from '../lib/custody.ts';
+import { fetchVault, recentBlockhash, sendConfirmed, solLamports } from '../lib/custody-rpc.ts';
 import { fetchAs } from '../lib/fetch-as.ts';
+import { base58Decode, base58Encode } from '../lib/funding-link.ts';
 import { composerControls } from '../lib/composer.ts';
 import {
   buildCartMessage,
@@ -36,6 +41,7 @@ import {
 } from '../lib/login-constants';
 import { ensureUserCookie, type TokenSource } from '../lib/session-login';
 import { ensureSolanaUserCookie } from '../lib/siws-login.ts';
+import { readSolanaUsdcBase, SOLANA_RPC } from '../lib/solana-usdc-read.ts';
 import { chatIdentity } from '../lib/solana-session.ts';
 import { storeOrderUrl, storeOrdersUrl } from '../lib/storefront.ts';
 import { progressCopy } from '../lib/turn-progress.ts';
@@ -237,37 +243,8 @@ function ChatCore({
   const { state, send, retry, stop, loginRequired, clearLoginRequired, resume, reset, currentSessionId, currentSnapshot, rememberSnapshot, reissueCart, addCard } =
     useChat({ isAuthenticated, address, sign, mintCookie, network, lang });
   const [locking, setLocking] = useState(false);
-
-  async function lockCustody(): Promise<boolean> {
-    const sessionId = currentSessionId();
-    const buyer = wallet.solanaAddress;
-    const signTx = wallet.signSolanaTransaction;
-    if (!sessionId || !buyer || !signTx) return false;
-    setLocking(true);
-    try {
-      const prepared = await fetch('/api/custody/lock', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ sessionId, snapshot: currentSnapshot(), buyer }),
-      });
-      const built = (await prepared.json().catch(() => null)) as { transaction?: string; error?: string } | null;
-      if (prepared.status === 409 && built?.error === 'unavailable') return true;
-      if (!prepared.ok || typeof built?.transaction !== 'string') return false;
-      const signed = await signTx(built.transaction);
-      const submitted = await fetch('/api/custody/submit', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ sessionId, snapshot: currentSnapshot(), buyer, transaction: signed }),
-      });
-      const done = (await submitted.json().catch(() => null)) as { snapshot?: ReturnType<typeof currentSnapshot> } | null;
-      if (submitted.ok && done?.snapshot) rememberSnapshot(done.snapshot);
-      return submitted.ok;
-    } finally {
-      setLocking(false);
-    }
-  }
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const lockingRef = useRef(false);
 
   const [draft, setDraft] = useState('');
   const [switchAsk, setSwitchAsk] = useState<{ from: Chain; to: Chain } | null>(null);
@@ -312,6 +289,124 @@ function ChatCore({
   // storage. Published after each turn rather than on every delta: a save per
   // token would be one JSON.stringify of the whole transcript per character.
   const shop = useShop();
+
+  function showLockNotice(text: string | null) {
+    setLockNotice(text);
+    shop?.setCustodyNotice(text);
+  }
+
+  async function lockCustody(): Promise<boolean> {
+    const sessionId = currentSessionId();
+    const buyer = wallet.solanaAddress;
+    const signTx = wallet.signSolanaTransaction;
+    if (!sessionId || !buyer || !signTx) return false;
+    if (lockingRef.current) return false;
+    lockingRef.current = true;
+    setLocking(true);
+    shop?.setCustodyLocking(true);
+    showLockNotice(null);
+    try {
+      const cart = shop?.cart?.retailer === 'coto' ? shop.cart : null;
+      let lockAmount: bigint | null = null;
+      let programId = '';
+      if (cart) {
+        const query = new URLSearchParams({
+          cartId: cart.cartId,
+          centavos: String(cart.total.centavos),
+          wallet: buyer,
+        });
+        try {
+          const viewed = await fetch(`/api/custody/view?${query}`, { credentials: 'same-origin', cache: 'no-store' });
+          const body = (await viewed.json().catch(() => null)) as { lockAmount?: unknown; programId?: unknown } | null;
+          if (viewed.ok && body) {
+            if (typeof body.lockAmount === 'string' && /^\d+$/.test(body.lockAmount)) lockAmount = BigInt(body.lockAmount);
+            if (typeof body.programId === 'string') programId = body.programId.trim();
+          }
+        } catch {
+          lockAmount = null;
+        }
+      }
+      const usdc = await readSolanaUsdcBase(buyer);
+      const lamports = await solLamports(SOLANA_RPC, buyer);
+      if (usdc !== null && lockAmount !== null && usdc < lockAmount) {
+        showLockNotice(openFailureMessage(new Error('insufficient funds')));
+        return false;
+      }
+      if (lamports === 0) {
+        showLockNotice(custodyLineText({ kind: 'fee', stellar: false }, lang));
+        return false;
+      }
+      let buyerBytes: Uint8Array;
+      try {
+        buyerBytes = base58Decode(buyer);
+      } catch {
+        return false;
+      }
+      if (buyerBytes.length !== 32) return false;
+      const hash = await recentBlockhash(SOLANA_RPC);
+      const prepared = await fetch('/api/custody/lock', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          snapshot: currentSnapshot(),
+          buyer,
+          recentBlockhash: base58Encode(hash),
+        }),
+      });
+      const built = (await prepared.json().catch(() => null)) as { transaction?: string; error?: string } | null;
+      if (prepared.status === 409 && built?.error === 'unavailable') return true;
+      if (!prepared.ok || typeof built?.transaction !== 'string') return false;
+      const signed = await signTx(built.transaction);
+      try {
+        await sendConfirmed(SOLANA_RPC, signed);
+      } catch {
+        // A failed broadcast can still have landed. The vault read decides.
+      }
+      let matched = false;
+      if (cart && programId) {
+        const orderId = orderIdForCart(cart.cartId);
+        const basket = basketHashForCard(cardPrint(cart));
+        for (let i = 0; i < 8; i += 1) {
+          try {
+            const vault = await fetchVault({ programId, rpcUrl: SOLANA_RPC }, orderId);
+            if (
+              confirmedCustodyStatus(vault, {
+                amount: lockAmount ?? vault?.amount ?? 0n,
+                basket,
+                buyer: buyerBytes,
+              }) === 'locked'
+            ) {
+              matched = true;
+              break;
+            }
+          } catch {
+            matched = false;
+          }
+          if (i < 7) await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
+      if (!matched) return false;
+      const submitted = await fetch('/api/custody/submit', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ sessionId, snapshot: currentSnapshot(), buyer, transaction: signed }),
+      });
+      const done = (await submitted.json().catch(() => null)) as { snapshot?: ReturnType<typeof currentSnapshot> } | null;
+      if (submitted.ok && done?.snapshot) rememberSnapshot(done.snapshot);
+      if (submitted.ok) showLockNotice(null);
+      return submitted.ok;
+    } catch {
+      return false;
+    } finally {
+      lockingRef.current = false;
+      setLocking(false);
+      shop?.setCustodyLocking(false);
+    }
+  }
+
   const openCoto = useCallback(
     (cart: Cart | null | undefined) => {
       const activeId = shop?.activeChatId ?? null;
@@ -414,7 +509,9 @@ function ChatCore({
       });
       if (gate !== 'pay') return;
       const basket = shop.cart;
-      void lockCustody().then(() => openCoto(basket));
+      void lockCustody().then((ok) => {
+        if (ok) openCoto(basket);
+      });
       return;
     }
     if (!shop.canOrder || shop.dualCheckout) return;
@@ -860,6 +957,7 @@ function ChatCore({
                   cotoGate={gate}
                   custodyLive={custodyLive}
                   locking={locking}
+                  lockNotice={lockNotice}
                   onLock={custodyLive ? () => void lockCustody() : undefined}
                   onRefunded={custodyLive ? () => void reissueCart() : undefined}
                   // No longer gated on a wallet. The frame-checkout flow asks
@@ -876,7 +974,9 @@ function ChatCore({
                     b.cart.retailer === 'coto'
                       ? gate === 'pay'
                         ? () => {
-                            void lockCustody().then(() => openCoto(liveBasket));
+                            void lockCustody().then((ok) => {
+                              if (ok) openCoto(liveBasket);
+                            });
                           }
                         : undefined
                       : canOrder && !b.dualCheckout && b.orderable !== false

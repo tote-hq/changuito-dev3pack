@@ -220,7 +220,23 @@ export function showCustodyLock(input: {
 
 export function solanaPayEnabled(chain: ShopChain | null, status: CustodyStatus | null): boolean {
   if (chain !== 'solana') return true;
-  return status === 'locked';
+  return status === null || status === 'locked';
+}
+
+/**
+ * Holds Proceed to checkout while a lock is in flight, or once the vault has
+ * left the payable states. A missing view is not a hold: the click is what
+ * creates the lock.
+ */
+export function cotoPayHeld(input: {
+  coto: boolean;
+  chain: ShopChain | null;
+  status: CustodyStatus | null;
+  locking: boolean;
+}): boolean {
+  if (!input.coto) return false;
+  if (input.locking) return true;
+  return !solanaPayEnabled(input.chain, input.status);
 }
 
 export type CustodyLine =

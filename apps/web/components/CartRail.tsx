@@ -138,23 +138,35 @@ function RailBasket({ cart }: { cart: Cart }) {
       : null;
   const onPay =
     gate === 'pay' || (gate === null && shop?.canOrder && !shop.dualCheckout) ? shop?.requestPay : undefined;
-  return <RailLines cart={cart} gate={gate} onPay={onPay} />;
+  return (
+    <RailLines
+      cart={cart}
+      gate={gate}
+      onPay={onPay}
+      locking={shop?.custodyLocking === true}
+      lockNotice={shop?.custodyNotice ?? null}
+    />
+  );
 }
 
 function RailLines({
   cart,
   onPay,
   gate,
+  locking,
+  lockNotice,
 }: {
   cart: Cart;
   onPay?: () => void;
   gate: CotoPayGateName | null;
+  locking: boolean;
+  lockNotice: string | null;
 }) {
   const lang = useLang();
   const copy = uiCopy(lang).rail;
   const coto = cart.retailer === 'coto';
   const custody = useCustodyView(coto ? cart : null);
-  const payHeld = coto && gate === 'pay' && custodyPayHeld(custody, true);
+  const payHeld = coto && gate === 'pay' && custodyPayHeld(custody, true, locking);
   const payable = cart.lines.some((l) => l.available && l.quantity > 0) && cart.total.centavos > 0;
   const unavailable = cart.lines.filter((l) => !l.available).length;
   return (
@@ -202,6 +214,11 @@ function RailLines({
           >
             {uiCopy(lang).cart.payCta}
           </button>
+        ) : null}
+        {lockNotice ? (
+          <p className="rail-cart-warn" data-testid="rail-custody-notice" role="status">
+            {lockNotice}
+          </p>
         ) : null}
         {coto ? <CustodyStatusLine cart={cart} view={custody} live /> : null}
         <FundingLink centavos={cart.total.centavos} />

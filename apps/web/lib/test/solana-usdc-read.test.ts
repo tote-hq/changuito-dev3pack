@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 
 import { USDC_MINT } from '../funding-link.ts';
 import { appContentSecurityPolicy } from '../security-headers.ts';
-import { readSolanaUsdc, SOLANA_RPC } from '../solana-usdc-read.ts';
+import { readSolanaUsdc, readSolanaUsdcBase, SOLANA_RPC } from '../solana-usdc-read.ts';
 
 const WALLET = '6NJTCPcw2t2LSiVoLjhK4yxWn3AHee9SA2kFpcuctPTc';
 const none = { ga: '', meta: '', clarity: '', posthog: false };
@@ -66,6 +66,24 @@ describe('readSolanaUsdc', () => {
   it('treats an empty account list as zero', async () => {
     const rpc = rpcFetch({ jsonrpc: '2.0', id: 1, result: { value: [] } });
     assert.equal(await readSolanaUsdc(WALLET, rpc.fetchImpl), 0);
+  });
+
+  it('sums base units across token accounts and keeps the same display number', async () => {
+    const rpc = rpcFetch({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { value: [tokenRow(20), tokenRow(1)] },
+    });
+    assert.equal(await readSolanaUsdcBase(WALLET, rpc.fetchImpl), 21_000_000n);
+    assert.equal(await readSolanaUsdc(WALLET, rpc.fetchImpl), 21);
+  });
+
+  it('returns null from the base read when the request throws', async () => {
+    const thrown: typeof fetch = async () => {
+      throw new Error('network');
+    };
+    assert.equal(await readSolanaUsdcBase(WALLET, thrown), null);
+    assert.equal(await readSolanaUsdc(WALLET, thrown), null);
   });
 
   it('treats an RPC error body as unknown', async () => {
