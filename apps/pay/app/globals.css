@@ -26,20 +26,45 @@ p {
 }
 
 .pay-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  min-height: 44px;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
   min-width: 44px;
-  margin-top: 1rem;
-  padding: 0.6rem 1rem;
+  margin-top: 1.25rem;
+  padding: 0.85rem 1.25rem;
   background: #f4b942;
   color: #2a1a14;
+  font: inherit;
+  font-size: 1.25rem;
   font-weight: 700;
   text-decoration: none;
+  border: 0;
   border-radius: 999px;
+  cursor: pointer;
 }
 
 .pay-link:focus-visible {
   outline: 3px solid #2a1a14;
   outline-offset: 3px;
+}
+
+.pay-link:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.ticket-qr {
+  display: block;
+  width: 220px;
+  height: 220px;
+  margin-bottom: 1.25rem;
+  background: #ffffff;
+  border: 1px solid #2a1a14;
+}
+
+.ticket-wallet {
+  overflow-wrap: anywhere;
 }

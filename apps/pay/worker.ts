@@ -4,9 +4,10 @@ import { applyPayBindings } from './lib/bindings.ts';
 import { runInStoreRequest } from './lib/store.ts';
 
 /**
- * Worker entry. The app keeps reading DATABASE_URL and SANDBOX_RAMP_TOKEN.
- * Bindings are copied onto those names before the request, and the token is
- * never logged. Pages and tests do not import cloudflare:workers.
+ * Worker entry. The app reads DATABASE_URL, SANDBOX_RAMP_TOKEN,
+ * POLLAR_EXTERNAL_USER_ID, and TREASURY_SOLANA_SECRET. Bindings are copied
+ * onto those names before the request. None of them is logged. Pages and
+ * tests do not import cloudflare:workers. This worker does not call Solana.
  */
 const fetchHandler = handler as {
   fetch: (request: Request, env: unknown, ctx: unknown) => Response | Promise<Response>;

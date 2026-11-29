@@ -1,7 +1,7 @@
 import { openFunding, UNAVAILABLE_COPY } from '../../../lib/funding.ts';
 import { rampFromEnv, type UnavailableReason } from '../../../lib/ramp.ts';
 import { getStore } from '../../../lib/store.ts';
-import { StatusLine } from './status.tsx';
+import { Ticket } from './ticket.tsx';
 
 function unavailablePage(id: string, reason: UnavailableReason) {
   console.warn(`pay.unavailable reason=${reason} id=${id}`);
@@ -73,15 +73,14 @@ export default async function FundingPage({
 
   return (
     <main>
-      <h1>{view.concept}</h1>
-      <p>Total: ARS {view.amountArs}</p>
-      <p>Quoted: {view.quotedUsdc} USDC</p>
-      <p>
-        <a className="pay-link" href={view.link} target="_blank" rel="noopener noreferrer">
-          Simulate transfer
-        </a>
-      </p>
-      <StatusLine id={id} initial={view.status} />
+      <Ticket
+        id={view.id}
+        concept={view.concept}
+        amountArs={view.amountArs}
+        quotedUsdc={view.quotedUsdc}
+        wallet={view.wallet}
+        status={view.status}
+      />
     </main>
   );
 }

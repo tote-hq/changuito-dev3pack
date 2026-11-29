@@ -7,6 +7,13 @@ import type { Patch, Row } from './funding.ts';
 export interface FundingStore {
   get(id: string): Promise<Row | null>;
   save(id: string, patch: Patch): Promise<void>;
+  /**
+   * Marks a quoted row as transfer_signed and stores the signed transaction
+   * on ramp_link. ramp_link is that transaction, not an order link.
+   * The status check is the double-send guard. A row already transfer_signed
+   * returns the stored transaction instead.
+   */
+  claimTransfer(id: string, signedTxBase64: string): Promise<string | null>;
 }
 
 export function memoryStore(seed: Row[] = []): FundingStore {
@@ -19,6 +26,14 @@ export function memoryStore(seed: Row[] = []): FundingStore {
       const row = rows.get(id);
       if (!row) return;
       rows.set(id, { ...row, ...patch });
+    },
+    async claimTransfer(id, signedTxBase64) {
+      const row = rows.get(id);
+      if (!row) return null;
+      if (row.status === 'transfer_signed' && row.ramp_link) return row.ramp_link;
+      if (row.status !== 'quoted' || !row.ramp_order_id) return null;
+      rows.set(id, { ...row, status: 'transfer_signed', ramp_link: signedTxBase64 });
+      return signedTxBase64;
     },
   };
 }
@@ -105,6 +120,27 @@ export function dbStore(): FundingStore {
           status = ${patch.status}
         where id = ${id} and ramp_order_id is null
       `;
+    },
+    async claimTransfer(id, signedTxBase64) {
+      const db = sql();
+      if (!db) return null;
+      // ramp_link stores the signed transaction. Only a quoted row with an
+      // order id can move, so a second caller cannot sign a different one.
+      const updated = await db<Record<string, unknown>[]>`
+        update funding_request set
+          status = 'transfer_signed',
+          ramp_link = ${signedTxBase64}
+        where id = ${id} and status = 'quoted' and ramp_order_id is not null
+        returning ramp_link
+      `;
+      const wrote = updated[0];
+      if (wrote && wrote.ramp_link != null) return String(wrote.ramp_link);
+      const held = await db<Record<string, unknown>[]>`
+        select ramp_link from funding_request
+        where id = ${id} and status = 'transfer_signed' and ramp_link is not null
+      `;
+      const row = held[0];
+      return row && row.ramp_link != null ? String(row.ramp_link) : null;
     },
   };
 }
