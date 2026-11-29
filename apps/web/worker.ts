@@ -7,7 +7,7 @@ import { sweepCustodyRefunds } from "./lib/custody-sweep.ts";
 import { runInDbRequest } from "./lib/db.ts";
 import { withManifestCharset } from "./lib/game/manifest-headers.ts";
 import { proxyPostHog } from "./lib/posthog-proxy.ts";
-import { applyRpcUrlBindings } from "./lib/rpc-url.ts";
+import { applyRpcUrlBindings, applySolanaBindings } from "./lib/rpc-url.ts";
 
 /**
  * Worker entry. The app keeps reading DATABASE_URL. Hyperdrive's connection
@@ -34,6 +34,7 @@ function applyRequestEnv(cfEnv: unknown): void {
   // The per-address rate limiters the middleware and the chat read.
   installRateLimiters(cfEnv);
   applyRpcUrlBindings(cfEnv);
+  applySolanaBindings(cfEnv);
 }
 
 export default {
