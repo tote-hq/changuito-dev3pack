@@ -14,6 +14,11 @@ export interface FundingStore {
    * returns the stored transaction instead.
    */
   claimTransfer(id: string, signedTxBase64: string): Promise<string | null>;
+  /**
+   * Demo checkout only. Sets status to paid even when ramp_order_id is set.
+   * save cannot do this: it is guarded by ramp_order_id is null.
+   */
+  markPaid(id: string): Promise<boolean>;
 }
 
 export function memoryStore(seed: Row[] = []): FundingStore {
@@ -34,6 +39,12 @@ export function memoryStore(seed: Row[] = []): FundingStore {
       if (row.status !== 'quoted' || !row.ramp_order_id) return null;
       rows.set(id, { ...row, status: 'transfer_signed', ramp_link: signedTxBase64 });
       return signedTxBase64;
+    },
+    async markPaid(id) {
+      const row = rows.get(id);
+      if (!row) return false;
+      rows.set(id, { ...row, status: 'paid' });
+      return true;
     },
   };
 }
@@ -142,7 +153,20 @@ export function dbStore(): FundingStore {
       const row = held[0];
       return row && row.ramp_link != null ? String(row.ramp_link) : null;
     },
+    async markPaid(id) {
+      const db = sql();
+      if (!db) return false;
+      const updated = await db<Record<string, unknown>[]>`
+        update funding_request set status = 'paid' where id = ${id} returning id
+      `;
+      return updated.length > 0;
+    },
   };
+}
+
+/** Same client get/save use. Pay config reads the flag from this, not a second pool. */
+export function storeClient(): Sql | null {
+  return sql();
 }
 
 /** Postgres when the worker has a database. Otherwise an empty memory map. */

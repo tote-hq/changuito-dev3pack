@@ -1,3 +1,4 @@
+import { demoCheckout } from '../../../lib/config.ts';
 import { openFunding, UNAVAILABLE_COPY } from '../../../lib/funding.ts';
 import { rampFromEnv, type UnavailableReason } from '../../../lib/ramp.ts';
 import { getStore } from '../../../lib/store.ts';
@@ -72,6 +73,7 @@ export default async function FundingPage({
   }
   if (view.kind === 'unavailable') return unavailablePage(id, view.reason);
 
+  const demo = await demoCheckout();
   return (
     <main>
       <PayWallet>
@@ -82,6 +84,7 @@ export default async function FundingPage({
           quotedUsdc={view.quotedUsdc}
           wallet={view.wallet}
           status={view.status}
+          demo={demo}
         />
       </PayWallet>
     </main>

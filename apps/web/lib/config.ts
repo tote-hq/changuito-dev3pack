@@ -105,6 +105,16 @@ export async function realModeVisible(): Promise<boolean> {
 }
 
 /**
+ * `demo_checkout` in the config table. JSON `true` or the string `"true"`
+ * skips Coto admission and onchain lock/sign so a demo can finish an order.
+ * A missing row, false, or an unread database leaves it off.
+ * `npm run config -- set demo_checkout true` turns it on.
+ */
+export async function demoCheckout(): Promise<boolean> {
+  return flagOn(await getConfig(), 'demo_checkout');
+}
+
+/**
  * `coto_pay_all_wallets` in the config table. JSON `true` or the string
  * `"true"` lets every signed-in wallet pay Coto without a per-wallet
  * allowlist row. A missing row, false, or an unread database leaves it off.

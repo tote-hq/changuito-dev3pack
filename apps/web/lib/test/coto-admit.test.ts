@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 
 import { __setCotoAdmitForTests, admitCotoRequest } from '../checkout/coto-admit.ts';
+import { __setConfigForTests } from '../config.ts';
 
 const WALLET = '57NLdwkHrqRrmydcVzWLQup4D5yRuC6W4MHqYeuYUgFi';
 const env = process.env as Record<string, string | undefined>;
@@ -9,8 +10,25 @@ const previousEnabled = env.COTO_REAL_ENABLED;
 
 afterEach(() => {
   __setCotoAdmitForTests({ flags: null, payAll: null });
+  __setConfigForTests(null);
   if (previousEnabled === undefined) delete env.COTO_REAL_ENABLED;
   else env.COTO_REAL_ENABLED = previousEnabled;
+});
+
+describe('admitCotoRequest with demo_checkout', () => {
+  it('admits a signed-in wallet when the flag is on without COTO_REAL_ENABLED', async () => {
+    delete env.COTO_REAL_ENABLED;
+    __setConfigForTests({ demo_checkout: true });
+    assert.equal(await admitCotoRequest('6NJTCPcw2t2LSiVoLjhK4yxWn3AHee9SA2kFpcuctPTc'), true);
+    assert.equal(await admitCotoRequest(''), false);
+    assert.equal(await admitCotoRequest('   '), false);
+  });
+
+  it('keeps the current refusal when the flag is off and COTO_REAL_ENABLED is unset', async () => {
+    delete env.COTO_REAL_ENABLED;
+    __setConfigForTests({ demo_checkout: false });
+    assert.equal(await admitCotoRequest(WALLET), false);
+  });
 });
 
 describe('admitCotoRequest with coto_pay_all_wallets', () => {
