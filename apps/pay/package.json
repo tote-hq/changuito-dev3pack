@@ -15,7 +15,8 @@
     "dev:vinext": "vite dev --port 3126",
     "build:vinext": "vite build",
     "preview:vinext": "vite preview --host 127.0.0.1 --port 3126",
-    "deploy:vinext": "node ../../scripts/deploy-vinext.mjs"
+    "deploy:vinext": "node ../../scripts/deploy-vinext.mjs",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@pollar/core": "0.11.3",

@@ -15,7 +15,8 @@
     "build:vinext": "vite build",
     "postbuild:vinext": "node ../../scripts/migrate-on-build.mjs",
     "start:vinext": "vinext start",
-    "deploy:vinext": "node ../../scripts/deploy-vinext.mjs"
+    "deploy:vinext": "node ../../scripts/deploy-vinext.mjs",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.127.0",
